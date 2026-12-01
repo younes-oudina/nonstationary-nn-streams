@@ -105,7 +105,42 @@ import sys
 sys.path.insert(0, "src")
 ```
 
-### 3. Change a parameter
+### 3. Load its model and measure the accuracy
+
+`build_model` reads the network in the same config; its input size follows the stream. `OnlineAccuracy` computes the metrics of the paper.
+
+```python
+from softresets.data import build_stream
+from softresets.metrics import OnlineAccuracy
+from softresets.models import build_model
+
+config = "configs/permuted_mnist.yaml"
+stream = build_stream(config, seed=0, device="cuda")  # or "cpu"
+model = build_model(config, seed=0, device="cuda")
+
+metric = OnlineAccuracy()
+for task in stream:
+    for x, y in task.batches():
+        logits = model(x)
+        metric.update(logits, y)  # before the update of the model
+        ...                       # update the model
+    metric.end_task()
+```
+
+| Benchmark | Network |
+|---|---|
+| Permuted patch MNIST | CNN: 4 convolutions (32, 32, 64, 64) + 2 fully-connected layers (256, 10); sizes assumed |
+| All the others | MLP: 4 hidden layers of 256 |
+
+| Metric | Code |
+|---|---|
+| Average online accuracy $\mathcal{A}_t$ of each task | `metric.per_task` (list), or the value returned by `metric.end_task()` |
+| Average $\mathcal{A}_T$ over the tasks | `metric.average()` |
+| Cumulative error, to select hyperparameters (lower is better) | `metric.cumulative_error()` |
+
+A ready-made skeleton is in `notebooks/02-plasticity-experiments.ipynb`.
+
+### 4. Change a parameter
 
 Edit the YAML file in `configs/`. Comments give the source of each value (paper or assumption). For example, in `random_label_mnist.yaml`, `crop_mode: fixed` keeps one crop per image and `crop_mode: redraw` draws a new one at each step.
 
