@@ -56,21 +56,60 @@ source .venv/bin/activate     # activate the environment
 
 ## Data
 
-The benchmarks use the **test splits** of **MNIST** and **CIFAR-10** (10,000 images each), downloaded with `torchvision`:
+All the benchmarks are task streams built from a config and a seed. Only the raw images are stored on disk (`data/`, ignored by git): the tasks (permutations, random labels, crops) are generated on the fly, so the same config and seed always give the same data.
+
+### 1. Download the images
 
 ```bash
-python scripts/download_data.py                    # MNIST + CIFAR-10 into data/
+python scripts/prepare_data.py --config configs/permuted_mnist.yaml  # one benchmark
+python scripts/prepare_data.py --all                                 # all of them
 ```
 
-Resulting layout (ignored by git):
+The script downloads MNIST and/or CIFAR-10 with `torchvision`, builds the streams and prints a summary. Options: `--seed` (default: first seed of the config) and `--root` (default: `data/`). This step is optional, since `build_stream` also downloads missing images.
 
-```
-data/
-├── MNIST/raw/              # idx files (torchvision fetches train + test)
-└── cifar-10-batches-py/    # single archive with all batches; only test_batch is used
+### 2. Use a benchmark in a notebook
+
+```python
+from softresets.data import build_stream
+
+stream = build_stream("configs/permuted_mnist.yaml", seed=0, device="cuda")  # or "cpu"
+
+for task in stream:             # 200 tasks
+    for x, y in task.batches():  # batches of the task, in order
+        ...                      # predict, measure the accuracy, then update
 ```
 
-The test split is the fixed image set shared by every task. The task streams (random labels, permutations) are generated on the fly from a seed.
+| Config | Batch `x` | Extra arguments of `build_stream` |
+|---|---|---|
+| `permuted_mnist.yaml` | (16, 784) | none |
+| `permuted_patch_mnist.yaml` | (16, 1, 28, 28) | `patch_size`: 1, 2, 4, 7 or 14 |
+| `random_label_mnist.yaml` | (128, 576) | none |
+| `random_label_cifar10.yaml` | (128, 2352) | none |
+| `partial_random_label_mnist.yaml` | (128, 784) | `random_fraction`: 0.2, 0.4 or 0.6, and `epochs_per_task`: 30, 100 or 400 |
+
+```python
+stream = build_stream("configs/permuted_patch_mnist.yaml", patch_size=4)
+stream = build_stream("configs/partial_random_label_mnist.yaml", random_fraction=0.4, epochs_per_task=100)
+```
+
+Useful attributes: `len(stream)`, `stream.steps_per_task`, `stream.task(k)` (task `k` alone), `task.task_id`, `task.y`. The last batch of an epoch can be smaller.
+
+**Jupyter (local):** select the `.venv` created by `uv sync` as kernel.
+
+**Google Colab:** run this cell first.
+
+```python
+!git clone -q https://github.com/younes-oudina/nonstationary-nn-streams.git
+%cd nonstationary-nn-streams
+import sys
+sys.path.insert(0, "src")
+```
+
+### 3. Change a parameter
+
+Edit the YAML file in `configs/`. Comments give the source of each value (paper or assumption). For example, in `random_label_mnist.yaml`, `crop_mode: fixed` keeps one crop per image and `crop_mode: redraw` draws a new one at each step.
+
+`data.split` is `test` by default: the 10,000 images of the test split are the fixed image set shared by every task. The streams are illustrated in `notebooks/01-benchmark-analysis.ipynb`.
 
 ## Status
 

@@ -1,0 +1,38 @@
+# Partially random-label MNIST, impact of non-stationarity
+# (Fig. 5b-c, Fig. 7 and App. D.2 of Galashov et al., NeurIPS 2024).
+#
+# [SR] = Galashov et al. 2024. Everything marked "assumed" is our choice.
+
+name: partial_random_label_mnist
+
+data:
+  dataset: mnist
+  root: data
+  split: test          # assumed (split not given in [SR])
+  num_images: 10000    # [SR] D.2, fixed for all tasks
+  subset_seed: 0       # only used if num_images < size of the split
+  normalize: true      # x / 255, general text of [SR] D.1
+  flatten: false       # batches are flattened by the stream
+
+stream:
+  type: random_label
+  random_fractions: [0.2, 0.4, 0.6]  # [SR] D.2: probability of a random label
+  epochs_per_task: [30, 100, 400]    # [SR] axis of Fig. 5b-c and columns of Fig. 7
+  num_tasks: 200       # [SR] Sec. 5 and D.2
+  batch_size: 128      # [SR] D.2
+  num_classes: 10
+  label_mode: uniform  # assumed: i.i.d. uniform random labels
+  crop_size: null      # [SR] D.2 does not mention the crop of D.1; assumed none (24 to enable it)
+  flatten: true        # 28x28 -> 784, input of the MLP
+
+model:
+  type: mlp
+  hidden_sizes: [256, 256, 256, 256]  # [SR] D.2
+  activation: relu                    # [SR] D.2
+  init: pytorch_default               # assumed ([SR] does not specify)
+
+optim:
+  name: sgd
+  lr: 0.1              # [SR] D.2, all methods
+
+seeds: [0, 1, 2]       # [SR] Fig. 5 and Fig. 7: 3 seeds

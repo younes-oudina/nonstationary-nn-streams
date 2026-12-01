@@ -59,5 +59,5 @@ def test_batches_cover_every_sample_once_per_epoch(data, epochs):
 def test_from_config_matches_paper_setup(data):
     cfg = load_config(Path(__file__).parents[1] / "configs" / "permuted_mnist.yaml")
     stream = PermutedMNISTStream.from_config(*data, cfg["stream"], seed=cfg["seeds"][0])
-    assert (stream.num_tasks, stream.batch_size, stream.epochs_per_task) == (500, 16, 1)
+    assert (stream.num_tasks, stream.batch_size, stream.epochs_per_task) == (200, 16, 1)
     assert cfg["data"]["num_images"] // cfg["stream"]["batch_size"] == 625

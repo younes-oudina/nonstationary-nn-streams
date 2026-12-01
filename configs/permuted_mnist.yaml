@@ -11,27 +11,29 @@ name: permuted_mnist
 data:
   dataset: mnist
   root: data
-  split: test          # [SR]: "fixed subset of 10000 images"; [K] samples 10k from the train split
+  split: test          # split not given in [SR] D.1 ("randomly selected subset of size 10000"); [K] uses train
   num_images: 10000    # [SR] D.1, [K] Table 1
   subset_seed: 0       # only used if num_images < size of the split
-  normalize: true      # x / 255 in [0, 1]  ([SR] D.1)
+  normalize: true      # x / 255 in [0, 1]  ([SR] D.1, general text)
+  # No random crop: [SR] D.1 crops MNIST to 24x24 in its general text, unclear for this task
   flatten: true        # 28x28 -> 784, needed for the pixel permutation and the MLP
 
 stream:
-  num_tasks: 500       # not given in [SR]; [K] Table 1 uses 500
+  type: permuted
+  num_tasks: 200       # [SR] axis of Fig. 2 ([K] Table 1 uses 500)
   batch_size: 16       # [SR] D.1, [K] Table 1
   epochs_per_task: 1   # [SR] D.1 -> 10000 / 16 = 625 steps per task ([K] Table 1)
   permute_first_task: true  # every task (including task 0) gets a random permutation, as in [K]
 
 model:
   type: mlp
-  hidden_sizes: [256, 256, 256, 256]  # [SR] D.1: 4 hidden layers of 256 units ([K] uses 2 x 100)
+  hidden_sizes: [256, 256, 256, 256]  # [SR] D.1: 4 hidden layers; width 256 is that of the main backbone ([K] uses 2 x 100)
   activation: relu
   init: pytorch_default               # [K] Sec. 5; [SR] does not specify
 
 optim:
   name: sgd            # [SR]: online SGD with a fixed learning rate
-  lr: 0.1              # [SR] D.1: best for most methods
+  lr: 0.1              # [SR] D.1, general text: best for most methods
 
 eval:
   metric: online_accuracy   # accuracy on each incoming batch before the update ([SR] Sec. 5)

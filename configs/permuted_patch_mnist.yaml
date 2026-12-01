@@ -1,0 +1,42 @@
+# Permuted patch MNIST (Fig. 5a, Fig. 19 and App. H.3 of Galashov et al., NeurIPS 2024).
+#
+# [SR] = Galashov et al. 2024. For this experiment [SR] only states the patch
+# sizes and the type of network. Everything marked "assumed" is our choice, carried over
+# from permuted_mnist.yaml.
+
+name: permuted_patch_mnist
+
+data:
+  dataset: mnist
+  root: data
+  split: test          # assumed (split not given in [SR])
+  num_images: 10000    # assumed ([SR] D.1 states it for permuted MNIST)
+  subset_seed: 0       # only used if num_images < size of the split
+  normalize: true      # x / 255, general text of [SR] D.1
+  # No random crop: [SR] H.3 goes up to p = 14, which does not divide the 24x24 crop of D.1
+  flatten: false       # the CNN takes (N, 1, 28, 28)
+
+stream:
+  type: permuted_patch
+  patch_sizes: [1, 2, 4, 7, 14]  # [SR] legend of Fig. 5a
+  num_tasks: 200       # assumed (not given in [SR])
+  batch_size: 16       # assumed ([SR] D.1 states it for permuted MNIST)
+  epochs_per_task: 1   # assumed ([SR] D.1 states it for permuted MNIST)
+  permute_first_task: true  # assumed
+
+model:
+  type: cnn
+  # [SR] D.1: "simple 4 layer convolutional neural network with 2 fully connected layers at
+  # the end". Sizes are not given: those below are assumed.
+  channels: [32, 32, 64, 64]          # 4 convolutions, stride 1
+  kernel_size: 3
+  pool_after: [2, 4]                  # 2x2 max-pooling after these convolutions
+  fc_size: 256                        # first fully-connected layer, the second is the output
+  activation: relu                    # assumed
+  init: pytorch_default               # assumed ([SR] does not specify)
+
+optim:
+  name: sgd
+  lr: 0.1              # assumed ([SR] D.1, general text: best for most methods)
+
+seeds: [0, 1, 2]       # assumed ([SR] D.1, general text: 3 seeds)

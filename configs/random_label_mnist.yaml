@@ -1,0 +1,38 @@
+# Random-label MNIST, data-efficient regime (Fig. 2 of Galashov et al., NeurIPS 2024).
+#
+# [SR] = Galashov et al. 2024. Everything marked "assumed" is our choice.
+
+name: random_label_mnist
+
+data:
+  dataset: mnist
+  root: data
+  split: test          # assumed (split not given in [SR])
+  num_images: 10000    # [SR] D.1, fixed for all tasks
+  subset_seed: 0       # only used if num_images < size of the split
+  normalize: true      # x / 255 in [0, 1]  ([SR] D.1)
+  flatten: false       # images keep their shape for the crop; batches are flattened after it
+
+stream:
+  type: random_label
+  num_tasks: 200       # [SR] axis of Fig. 2
+  batch_size: 128      # [SR] D.1
+  epochs_per_task: 400 # [SR] D.1: 400 for "data efficient", 70 for "memorization"
+  num_classes: 10
+  label_mode: uniform  # [SR] Sec. 5: "randomly chosen"; D.1: "randomly permute" (-> permute)
+  crop_size: 24        # [SR] D.1; one offset per image
+  crop_mode: fixed     # assumed: one crop per image for the whole stream. [SR] D.1 ("incoming
+                       # data") does not say; "redraw" draws a new crop at each step
+  flatten: true        # 24x24 -> 576, input of the MLP
+
+model:
+  type: mlp
+  hidden_sizes: [256, 256, 256, 256]  # [SR] D.1
+  activation: relu                    # [SR] D.1, no batch or layer normalization
+  init: pytorch_default               # assumed ([SR] does not specify)
+
+optim:
+  name: sgd
+  lr: 0.1              # [SR] D.1: best for most methods
+
+seeds: [0, 1, 2]       # [SR] D.1
