@@ -1,0 +1,68 @@
+{
+  "benchmark": "random_label_mnist",
+  "method": "sgd",
+  "seed": 0,
+  "config": {
+    "name": "random_label_mnist",
+    "data": {
+      "dataset": "mnist",
+      "root": "data",
+      "split": "test",
+      "num_images": 10000,
+      "subset_seed": 0,
+      "normalize": true,
+      "flatten": false
+    },
+    "stream": {
+      "type": "random_label",
+      "num_tasks": 2,
+      "batch_size": 128,
+      "epochs_per_task": 20,
+      "num_classes": 10,
+      "label_mode": "uniform",
+      "crop_size": 24,
+      "crop_mode": "fixed",
+      "flatten": true
+    },
+    "model": {
+      "type": "mlp",
+      "hidden_sizes": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "activation": "relu",
+      "init": "pytorch_default"
+    },
+    "optim": {
+      "name": "sgd",
+      "lr": 0.1
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "device": "cpu",
+  "threads": 1,
+  "torch_version": "2.15.0",
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "steps_per_task": 1580,
+  "status": "complete",
+  "tasks": [
+    {
+      "task": 0,
+      "online_accuracy": 0.10696696993670886,
+      "seconds": 12.944289374863729
+    },
+    {
+      "task": 1,
+      "online_accuracy": 0.1183445411392405,
+      "seconds": 25.16793524986133
+    }
+  ],
+  "mean_online_accuracy": 0.11265575553797469,
+  "cumulative_error": 2804.0078125
+}

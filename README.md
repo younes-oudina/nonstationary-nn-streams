@@ -148,9 +148,12 @@ Edit the YAML file in `configs/`. Comments give the source of each value (paper 
 
 ## Status
 
-- [ ] Plasticity task streams (MNIST / CIFAR-10)
-- [ ] Baselines
-- [ ] Soft Reset
+The [Phase I reproduction log](report/phase1-reproduction.md) records the MNIST
+protocol, captured results, and commands for the training and plotting scripts.
+
+- [x] Plasticity task streams (MNIST / CIFAR-10)
+- [x] Online SGD and Hard Reset for the Phase I MNIST experiments
+- [x] One-step Soft Reset
 - [ ] Reproduction of Fig. 2
 - [ ] Limitations and extensions
 - [ ] Report

@@ -1,0 +1,160 @@
+{
+  "benchmark": "permuted_mnist",
+  "method": "soft-reset",
+  "seed": 3,
+  "config": {
+    "name": "permuted_mnist",
+    "data": {
+      "dataset": "mnist",
+      "root": "data",
+      "split": "test",
+      "num_images": 10000,
+      "subset_seed": 0,
+      "normalize": true,
+      "flatten": true
+    },
+    "stream": {
+      "type": "permuted",
+      "num_tasks": 10,
+      "batch_size": 16,
+      "epochs_per_task": 1,
+      "permute_first_task": true
+    },
+    "model": {
+      "type": "mlp",
+      "hidden_sizes": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "activation": "relu",
+      "init": "pytorch_default"
+    },
+    "optim": {
+      "name": "sgd",
+      "lr": 0.1
+    },
+    "eval": {
+      "metric": "online_accuracy"
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "device": "cpu",
+  "threads": 1,
+  "torch_version": "2.15.0",
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "steps_per_task": 625,
+  "status": "in_progress",
+  "tasks": [
+    {
+      "task": 0,
+      "online_accuracy": 0.5203,
+      "seconds": 11.484170999843627,
+      "retention_min": [
+        0.6083170175552368,
+        0.9706727862358093,
+        0.6846228837966919,
+        0.9778693318367004,
+        0.6850154399871826,
+        0.9702450633049011,
+        0.6731528639793396,
+        0.9694381356239319,
+        0.5203108787536621,
+        0.9670163989067078
+      ]
+    },
+    {
+      "task": 1,
+      "online_accuracy": 0.6665,
+      "seconds": 21.990522374864668,
+      "retention_min": [
+        0.7470262050628662,
+        0.9530919790267944,
+        0.7219343185424805,
+        0.9574649930000305,
+        0.7272292375564575,
+        0.9565507769584656,
+        0.7686359882354736,
+        0.9667836427688599,
+        0.7048065066337585,
+        0.9680706262588501
+      ]
+    },
+    {
+      "task": 2,
+      "online_accuracy": 0.6551,
+      "seconds": 31.440381166990846,
+      "retention_min": [
+        0.2490636110305786,
+        0.9113380908966064,
+        0.49857133626937866,
+        0.9216936826705933,
+        0.46572351455688477,
+        0.9281849265098572,
+        0.3677089810371399,
+        0.9490245580673218,
+        0.36014580726623535,
+        0.9699447751045227
+      ]
+    },
+    {
+      "task": 3,
+      "online_accuracy": 0.6722,
+      "seconds": 40.24217904196121,
+      "retention_min": [
+        0.5401713848114014,
+        0.9525662064552307,
+        0.6573938131332397,
+        0.9555252194404602,
+        0.6530351638793945,
+        0.9530075788497925,
+        0.6342459917068481,
+        0.9700675010681152,
+        0.6087644100189209,
+        0.9751724004745483
+      ]
+    },
+    {
+      "task": 4,
+      "online_accuracy": 0.663,
+      "seconds": 49.3098196669016,
+      "retention_min": [
+        0.552664041519165,
+        0.9539490342140198,
+        0.545621931552887,
+        0.9472160935401917,
+        0.5554088354110718,
+        0.9599498510360718,
+        0.5065970420837402,
+        0.9662975072860718,
+        0.5469800233840942,
+        0.966291069984436
+      ]
+    }
+  ],
+  "soft_reset": {
+    "s": 0.6,
+    "retention_lr": 0.5,
+    "prior_std": 0.00625,
+    "parameter_names": [
+      "hidden.0.weight",
+      "hidden.0.bias",
+      "hidden.1.weight",
+      "hidden.1.bias",
+      "hidden.2.weight",
+      "hidden.2.bias",
+      "hidden.3.weight",
+      "hidden.3.bias",
+      "output.weight",
+      "output.bias"
+    ],
+    "boundary_batches": 0
+  },
+  "mean_online_accuracy": 0.6354200000000001,
+  "cumulative_error": 1139.3125
+}

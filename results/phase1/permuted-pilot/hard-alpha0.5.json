@@ -1,0 +1,107 @@
+{
+  "benchmark": "permuted_mnist",
+  "method": "hard-reset",
+  "seed": 3,
+  "config": {
+    "name": "permuted_mnist",
+    "data": {
+      "dataset": "mnist",
+      "root": "data",
+      "split": "test",
+      "num_images": 10000,
+      "subset_seed": 0,
+      "normalize": true,
+      "flatten": true
+    },
+    "stream": {
+      "type": "permuted",
+      "num_tasks": 10,
+      "batch_size": 16,
+      "epochs_per_task": 1,
+      "permute_first_task": true
+    },
+    "model": {
+      "type": "mlp",
+      "hidden_sizes": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "activation": "relu",
+      "init": "pytorch_default"
+    },
+    "optim": {
+      "name": "sgd",
+      "lr": 0.5
+    },
+    "eval": {
+      "metric": "online_accuracy"
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "device": "cpu",
+  "threads": 1,
+  "torch_version": "2.15.0",
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "steps_per_task": 625,
+  "status": "complete",
+  "tasks": [
+    {
+      "task": 0,
+      "online_accuracy": 0.6313,
+      "seconds": 2.949179958086461
+    },
+    {
+      "task": 1,
+      "online_accuracy": 0.6099,
+      "seconds": 5.593057290883735
+    },
+    {
+      "task": 2,
+      "online_accuracy": 0.5876,
+      "seconds": 8.580496249953285
+    },
+    {
+      "task": 3,
+      "online_accuracy": 0.5302,
+      "seconds": 11.180701541015878
+    },
+    {
+      "task": 4,
+      "online_accuracy": 0.5711,
+      "seconds": 13.66000458295457
+    },
+    {
+      "task": 5,
+      "online_accuracy": 0.6168,
+      "seconds": 15.74204941606149
+    },
+    {
+      "task": 6,
+      "online_accuracy": 0.5606,
+      "seconds": 19.195530208060518
+    },
+    {
+      "task": 7,
+      "online_accuracy": 0.6093,
+      "seconds": 21.82189704105258
+    },
+    {
+      "task": 8,
+      "online_accuracy": 0.633,
+      "seconds": 24.259296708041802
+    },
+    {
+      "task": 9,
+      "online_accuracy": 0.6027,
+      "seconds": 27.121683625038713
+    }
+  ],
+  "mean_online_accuracy": 0.5952500000000001,
+  "cumulative_error": 2529.6875
+}
