@@ -57,17 +57,17 @@ Matched comparison over 200 tasks for seeds 0, 1, 2.
 
 | Method | Seed 0 | Seed 1 | Seed 2 |
 |---|---:|---:|---:|
-| Online SGD | 27/200 | 0/200 | 0/200 |
-| Hard Reset | 26/200 | 0/200 | 0/200 |
-| Soft Reset | 3/200 | 0/200 | 0/200 |
+| Online SGD | 118/200 | 0/200 | 0/200 |
+| Hard Reset | 117/200 | 0/200 | 0/200 |
+| Soft Reset | 13/200 | 0/200 | 0/200 |
 
-Matched comparison over 3 tasks for seed 0.
+Matched comparison over 13 tasks for seed 0.
 
 | Method | Mean online accuracy | Sample SD across seeds |
 |---|---:|---:|
-| Online SGD | 88.18% | — |
-| Hard Reset | 81.65% | — |
-| Soft Reset | 55.96% | — |
+| Online SGD | 43.52% | — |
+| Hard Reset | 81.74% | — |
+| Soft Reset | 61.14% | — |
 
 [Accuracy curves](../results/figures/phase1/random-label-mnist-accuracy.png) · [Retention diagnostics](../results/figures/phase1/random-label-mnist-retention.png)
 
@@ -75,19 +75,19 @@ Matched comparison over 3 tasks for seed 0.
 
 | Method | Seed 0 | Seed 1 | Seed 2 |
 |---|---:|---:|---:|
-| Online SGD | 4/200 | 0/200 | 0/200 |
-| Hard Reset | 6/200 | 0/200 | 0/200 |
-| Soft Reset | 1/200 | 0/200 | 0/200 |
+| Online SGD | 45/200 | 0/200 | 0/200 |
+| Hard Reset | 62/200 | 0/200 | 0/200 |
+| Soft Reset | 15/200 | 11/200 | 0/200 |
 
-Matched comparison over 1 tasks for seed 0.
+Matched comparison over 15 tasks for seed 0.
 
 | Method | Mean online accuracy | Sample SD across seeds |
 |---|---:|---:|
-| Online SGD | 82.42% | — |
-| Hard Reset | 82.42% | — |
-| Soft Reset | 42.64% | — |
+| Online SGD | 36.77% | — |
+| Hard Reset | 81.80% | — |
+| Soft Reset | 61.26% | — |
 
-[Accuracy curves](../results/figures/phase1/random-label-cuda-accuracy.png)
+[Accuracy curves](../results/figures/phase1/random-label-cuda-accuracy.png) · [Retention diagnostics](../results/figures/phase1/random-label-cuda-retention.png)
 
 The tables include all task results saved so far.
 
