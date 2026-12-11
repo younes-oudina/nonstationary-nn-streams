@@ -30,7 +30,70 @@ Within each seed, all arms start from identical model parameters and see the sam
 
 ## Results
 
-### Permuted MNIST
+<!-- phase1-coverage:start -->
+### Full-protocol runs
+
+Each cell shows the number of completed tasks. These runs use the original fixed-crop protocol, SGD rate 0.1, and Soft Reset with s = 0.6 and retention rate 0.1.
+
+#### Permuted MNIST
+
+| Method | Seed 0 | Seed 1 | Seed 2 |
+|---|---:|---:|---:|
+| Online SGD | 200/200 | 200/200 | 200/200 |
+| Hard Reset | 200/200 | 200/200 | 200/200 |
+| Soft Reset | 200/200 | 200/200 | 200/200 |
+
+Matched comparison over 200 tasks for seeds 0, 1, 2.
+
+| Method | Mean online accuracy | Sample SD across seeds |
+|---|---:|---:|
+| Online SGD | 82.25% | 0.11 pp |
+| Hard Reset | 59.18% | 0.51 pp |
+| Soft Reset | 82.04% | 0.09 pp |
+
+[Accuracy curves](../results/figures/phase1/permuted-mnist-accuracy.png) · [Retention diagnostics](../results/figures/phase1/permuted-mnist-retention.png)
+
+#### Random-label MNIST on CPU
+
+| Method | Seed 0 | Seed 1 | Seed 2 |
+|---|---:|---:|---:|
+| Online SGD | 27/200 | 0/200 | 0/200 |
+| Hard Reset | 26/200 | 0/200 | 0/200 |
+| Soft Reset | 3/200 | 0/200 | 0/200 |
+
+Matched comparison over 3 tasks for seed 0.
+
+| Method | Mean online accuracy | Sample SD across seeds |
+|---|---:|---:|
+| Online SGD | 88.18% | — |
+| Hard Reset | 81.65% | — |
+| Soft Reset | 55.96% | — |
+
+[Accuracy curves](../results/figures/phase1/random-label-mnist-accuracy.png) · [Retention diagnostics](../results/figures/phase1/random-label-mnist-retention.png)
+
+#### Random-label MNIST on CUDA
+
+| Method | Seed 0 | Seed 1 | Seed 2 |
+|---|---:|---:|---:|
+| Online SGD | 4/200 | 0/200 | 0/200 |
+| Hard Reset | 6/200 | 0/200 | 0/200 |
+| Soft Reset | 1/200 | 0/200 | 0/200 |
+
+Matched comparison over 1 tasks for seed 0.
+
+| Method | Mean online accuracy | Sample SD across seeds |
+|---|---:|---:|
+| Online SGD | 82.42% | — |
+| Hard Reset | 82.42% | — |
+| Soft Reset | 42.64% | — |
+
+[Accuracy curves](../results/figures/phase1/random-label-cuda-accuracy.png)
+
+The tables include all task results saved so far.
+
+<!-- phase1-coverage:end -->
+
+### Initial Permuted MNIST runs
 
 The table compares the first **42 tasks** across all three seeds. Values average task accuracies within each seed before aggregating across seeds. The final column gives the number of tasks captured for seeds 0, 1, and 2 out of the 200 tasks in the paper.
 
@@ -63,7 +126,7 @@ At the main settings, Soft Reset improves over Hard Reset and remains below onli
 
 The seed 0 check at s=0.3 and retention rate 0.01 reached 83.96% over 15 captured tasks. Seed 0 SGD reached 84.26% over the same tasks.
 
-### Random-label MNIST
+### Initial random-label MNIST runs
 
 The two-epoch run checks prediction, updates, resets, and logging through four task switches. The 400-epoch prefix preserves the task duration stated in Appendix H.1.
 
@@ -81,15 +144,32 @@ With 400 epochs and a fresh crop per presentation, the same first task gave **16
 
 The 20-epoch Soft Reset run reached a minimum retention of 0.99860 across its parameter groups. This diagnostic reflects the shorter schedule.
 
-Soft Reset's first 400-epoch task averaged **43.41%** and reached a minimum retention of 0.65093. This task precedes the first label switch and measures learning from initialization. The 400-epoch Soft Reset recording currently covers that first task.
+Soft Reset's first 400-epoch task averaged **43.41%** and reached a minimum retention of 0.65093. This task precedes the first label switch and measures learning from initialization. The initial 400-epoch Soft Reset recording covered that first task.
 
-### Compute and coverage
+### Initial run timings
 
 At the recorded CPU timings, seed 0 SGD finished 200 Permuted MNIST tasks in 123.4 s and three 400-epoch random-label tasks in 156.7 s. Linear extrapolation gives roughly 2.9 hours per random-label SGD run before the Soft Reset estimator overhead. Timings were measured with concurrent processes, so the estimate is approximate.
 
-The archived comparison is a **partial reproduction**. Remaining work includes the 200-task Permuted MNIST Soft Reset runs, the full random-label comparisons, tuning from the paper's grid, and the 20-task random-label retention trace. The short boundary plot verifies the diagnostic pipeline and covers a shorter training schedule.
+The initial comparison covered the runs tabulated above. The full-protocol tables track the later runs at the same fixed hyperparameters. Calibration remains limited to the reported trials.
 
 The first 400-epoch Soft Reset task took 12.2 minutes on CPU while the other jobs were running. Its run was stopped after saving task 1. The local runs establish a starting point for the full comparison on faster hardware.
+
+### First full-duration label switch
+
+At seed 0, with 400 epochs and fixed crops, the second task produced 92.10% mean online accuracy for SGD, 81.69% for Hard Reset, and 62.81% for Soft Reset. The second task is the first one after a label switch. Soft Reset's minimum retention across its parameter groups moved from 0.65093 on task 1 to 0.57810 on task 2. These values come from the default-rate CPU run and describe one seed.
+
+### CUDA follow-up on Télécom Paris Slurm
+
+The environment job (1147193) and two-task CUDA smoke test (1147194) completed. The full random-label runs use Slurm array **1147197**. The array assigns the three methods to seeds 0, 1, and 2, allows four simultaneous runs, and keeps a checkpoint and a JSON record for every completed task. The cluster uses PyTorch 2.5.1 with CUDA 11.8 for P100 compatibility. The CUDA table reports these results separately from the macOS CPU runs.
+
+The first full-length seed-0 task took 58.3 seconds for Hard Reset, 73.6 seconds for SGD, and 230.2 seconds for Soft Reset on the cluster. Estimating from that single task gives about 13 hours for one 200-task Soft Reset run. The array can run four jobs simultaneously, and shared-node throughput and queue wait can change the total time.
+
+The run directory on the gateway is ~/phase1-adam-20261211. The local report mirror imports task results while the SSH control connection is available. Remote jobs continue during an SSH disconnection.
+
+~~~sh
+squeue -j 1147197
+sacct -j 1147197 -X -o JobID,State,Elapsed,ExitCode
+~~~
 
 ## Reproduce the runs
 
@@ -159,4 +239,4 @@ uv run python scripts/plot_phase1.py results/phase1/random-label-smoke results/f
 uv run python scripts/plot_phase1.py results/phase1/random-label-20epochs results/figures/phase1 --retention
 ~~~
 
-The runner replaces its JSON atomically after each completed task. A log with an in-progress status was captured before the configured task count was reached. A new run requires a fresh output path and starts from initialization. The three optimizer tests check equivalence to SGD at unit retention, the update at a known retention value, and the estimator against finite differences.
+The runner replaces its JSON atomically after each completed task. A log with an in-progress status was captured before the configured task count was reached. Pass an explicit checkpoint path with the same command to save and resume at task boundaries. Runs without checkpoints use a fresh output path and start from initialization. The three optimizer tests check equivalence to SGD at unit retention, the update at a known retention value, and the estimator against finite differences.

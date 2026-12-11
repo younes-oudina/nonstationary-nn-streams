@@ -1,0 +1,193 @@
+{
+  "benchmark": "random_label_mnist",
+  "method": "sgd",
+  "seed": 0,
+  "config": {
+    "name": "random_label_mnist",
+    "data": {
+      "dataset": "mnist",
+      "root": "data",
+      "split": "test",
+      "num_images": 10000,
+      "subset_seed": 0,
+      "normalize": true,
+      "flatten": false
+    },
+    "stream": {
+      "type": "random_label",
+      "num_tasks": 200,
+      "batch_size": 128,
+      "epochs_per_task": 400,
+      "num_classes": 10,
+      "label_mode": "uniform",
+      "crop_size": 24,
+      "crop_mode": "fixed",
+      "flatten": true
+    },
+    "model": {
+      "type": "mlp",
+      "hidden_sizes": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "activation": "relu",
+      "init": "pytorch_default"
+    },
+    "optim": {
+      "name": "sgd",
+      "lr": 0.1
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "device": "cpu",
+  "threads": 1,
+  "torch_version": "2.15.0",
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "steps_per_task": 31600,
+  "status": "in_progress",
+  "tasks": [
+    {
+      "task": 0,
+      "online_accuracy": 0.8154227650316456,
+      "seconds": 43.52786145801656
+    },
+    {
+      "task": 1,
+      "online_accuracy": 0.9210087025316456,
+      "seconds": 84.9392356669996
+    },
+    {
+      "task": 2,
+      "online_accuracy": 0.909090684335443,
+      "seconds": 132.53866691701114
+    },
+    {
+      "task": 3,
+      "online_accuracy": 0.9237925237341772,
+      "seconds": 177.54004908306524
+    },
+    {
+      "task": 4,
+      "online_accuracy": 0.9233791534810126,
+      "seconds": 238.24248937517405
+    },
+    {
+      "task": 5,
+      "online_accuracy": 0.46156274723101265,
+      "seconds": 300.95051095820963
+    },
+    {
+      "task": 6,
+      "online_accuracy": 0.1022223595727848,
+      "seconds": 365.0065880420152
+    },
+    {
+      "task": 7,
+      "online_accuracy": 0.09926745450949367,
+      "seconds": 411.18859729217365
+    },
+    {
+      "task": 8,
+      "online_accuracy": 0.09974189082278481,
+      "seconds": 455.1309334170073
+    },
+    {
+      "task": 9,
+      "online_accuracy": 0.10004845727848101,
+      "seconds": 507.8507792081218
+    },
+    {
+      "task": 10,
+      "online_accuracy": 0.09946400316455696,
+      "seconds": 560.9227329171263
+    },
+    {
+      "task": 11,
+      "online_accuracy": 0.10067543512658228,
+      "seconds": 624.6540512500796
+    },
+    {
+      "task": 12,
+      "online_accuracy": 0.10149376977848101,
+      "seconds": 688.1161647920962
+    },
+    {
+      "task": 13,
+      "online_accuracy": 0.09950652689873418,
+      "seconds": 761.024606875144
+    },
+    {
+      "task": 14,
+      "online_accuracy": 0.10011174841772152,
+      "seconds": 823.8989163332153
+    },
+    {
+      "task": 15,
+      "online_accuracy": 0.10080992879746835,
+      "seconds": 901.9170893752016
+    },
+    {
+      "task": 16,
+      "online_accuracy": 0.10072216178797469,
+      "seconds": 970.7826048331335
+    },
+    {
+      "task": 17,
+      "online_accuracy": 0.10194570806962025,
+      "seconds": 1028.3411627500318
+    },
+    {
+      "task": 18,
+      "online_accuracy": 0.10460863330696203,
+      "seconds": 1100.3148617499974
+    },
+    {
+      "task": 19,
+      "online_accuracy": 0.10015130537974684,
+      "seconds": 1162.118985750014
+    },
+    {
+      "task": 20,
+      "online_accuracy": 0.10780557753164557,
+      "seconds": 1224.7020848330576
+    },
+    {
+      "task": 21,
+      "online_accuracy": 0.10475351068037975,
+      "seconds": 1278.7221358751412
+    },
+    {
+      "task": 22,
+      "online_accuracy": 0.10074663765822785,
+      "seconds": 1337.7462362921797
+    },
+    {
+      "task": 23,
+      "online_accuracy": 0.10187945015822784,
+      "seconds": 1397.7815901672002
+    },
+    {
+      "task": 24,
+      "online_accuracy": 0.09922196400316456,
+      "seconds": 1458.288655333221
+    },
+    {
+      "task": 25,
+      "online_accuracy": 0.10178179390822785,
+      "seconds": 1501.118989250157
+    },
+    {
+      "task": 26,
+      "online_accuracy": 0.10372997428797469,
+      "seconds": 1532.1449629580602
+    }
+  ],
+  "mean_online_accuracy": 0.2624053654623769,
+  "cumulative_error": 629315.7421875
+}

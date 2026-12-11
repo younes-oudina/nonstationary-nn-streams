@@ -1,0 +1,88 @@
+{
+  "benchmark": "random_label_mnist",
+  "method": "hard-reset",
+  "seed": 0,
+  "config": {
+    "name": "random_label_mnist",
+    "data": {
+      "dataset": "mnist",
+      "root": "data",
+      "split": "test",
+      "num_images": 10000,
+      "subset_seed": 0,
+      "normalize": true,
+      "flatten": false
+    },
+    "stream": {
+      "type": "random_label",
+      "num_tasks": 200,
+      "batch_size": 128,
+      "epochs_per_task": 400,
+      "num_classes": 10,
+      "label_mode": "uniform",
+      "crop_size": 24,
+      "crop_mode": "fixed",
+      "flatten": true
+    },
+    "model": {
+      "type": "mlp",
+      "hidden_sizes": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "activation": "relu",
+      "init": "pytorch_default"
+    },
+    "optim": {
+      "name": "sgd",
+      "lr": 0.1
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ]
+  },
+  "device": "cuda",
+  "threads": 1,
+  "torch_version": "2.5.1+cu118",
+  "platform": "Linux-6.12.0-211.74.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "steps_per_task": 31600,
+  "status": "in_progress",
+  "tasks": [
+    {
+      "task": 0,
+      "online_accuracy": 0.8241925435126582,
+      "seconds": 58.33393739303574
+    },
+    {
+      "task": 1,
+      "online_accuracy": 0.8171130834651898,
+      "seconds": 116.07589288288727
+    },
+    {
+      "task": 2,
+      "online_accuracy": 0.8169963904272152,
+      "seconds": 173.7938982108608
+    },
+    {
+      "task": 3,
+      "online_accuracy": 0.8137430775316455,
+      "seconds": 231.4721543402411
+    },
+    {
+      "task": 4,
+      "online_accuracy": 0.8119654865506329,
+      "seconds": 289.09085844503716
+    },
+    {
+      "task": 5,
+      "online_accuracy": 0.8217402590981012,
+      "seconds": 346.6918349568732
+    }
+  ],
+  "mean_online_accuracy": 0.8176251400975739,
+  "cumulative_error": 34578.2734375
+}
