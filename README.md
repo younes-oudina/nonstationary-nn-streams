@@ -171,10 +171,22 @@ The results on permuted MNIST and random-label MNIST are in [report/phase1-repro
 - [x] Online SGD, Hard Reset and Soft Reset
 - [ ] L2 Init and Shrink & Perturb
 - [x] Permuted MNIST of Fig. 2, with these three methods
-- [ ] Random-label MNIST of Fig. 2: to run again with 70 epochs per task
+- [ ] Random-label MNIST of Fig. 2: see the TODO below
 - [ ] Random-label CIFAR-10 of Fig. 2
 - [ ] Limitations and extensions
 - [ ] Report
+
+### TODO (Adam): random-label MNIST
+
+Goal: the same results as Fig. 2 of the paper, over 200 tasks and 3 seeds. The way to get there is free (initialisation, crop, Soft Reset parameters, ...), as long as the final settings are written in the config and the report.
+
+| Method | Paper, last tasks (read on Fig. 2) |
+|---|---:|
+| Online SGD | ≈ 10 % |
+| Hard Reset | ≈ 44 % |
+| Soft Reset | ≈ 60 % |
+
+Soft Reset must be above Hard Reset. Starting point: 70 epochs per task (already in the config) and `--init lecun`, which gives 54 % from scratch. The first runs used 400 epochs, so they are not comparable: see the [report](report/phase1-reproduction.md).
 
 ## Authors
 
