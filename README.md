@@ -38,10 +38,11 @@ Methods: Online SGD, Hard Reset, L2 Init, Shrink & Perturb, Soft Reset (+ proxim
 ```
 configs/        experiment configs (one YAML per benchmark)
 src/softresets/ package: data streams, models, methods, metrics
-scripts/        entry points (data preparation, training)
-notebooks/      exploration and figures
-tests/          sanity checks on the task streams
-report/         scientific report (LaTeX)
+scripts/        entry points (data preparation, long runs)
+notebooks/      exploration, experiments and figures
+results/        saved runs (JSON) and figures
+tests/          sanity checks
+report/         reproduction notes and scientific report
 ```
 
 ## Installation
@@ -105,27 +106,37 @@ import sys
 sys.path.insert(0, "src")
 ```
 
-### 3. Load its model and measure the accuracy
+### 3. Run a method
 
-`build_model` reads the network in the same config; its input size follows the stream. `OnlineAccuracy` computes the metrics of the paper.
+`build_model` reads the network in the same config; its input size follows the stream. `build_method` gives the method that trains it, and `OnlineAccuracy` computes the metrics of the paper.
 
 ```python
 from softresets.data import build_stream
 from softresets.metrics import OnlineAccuracy
 from softresets.models import build_model
+from softresets.optim import build_method
 
 config = "configs/permuted_mnist.yaml"
 stream = build_stream(config, seed=0, device="cuda")  # or "cpu"
 model = build_model(config, seed=0, device="cuda")
+method = build_method("soft-reset", config, model, seed=0)
 
 metric = OnlineAccuracy()
 for task in stream:
+    method.start_task()
     for x, y in task.batches():
-        logits = model(x)
-        metric.update(logits, y)  # before the update of the model
-        ...                       # update the model
+        logits = method.step(x, y)  # predict, then update the model
+        metric.update(logits, y)
     metric.end_task()
 ```
+
+| Method | Name | Knows the task boundaries |
+|---|---|---|
+| Online SGD | `sgd` | no |
+| Hard Reset | `hard-reset` | yes |
+| Soft Reset (MLP only for now) | `soft-reset` | no |
+
+To add a method, write a class with `start_task` and `step` in `src/softresets/optim.py`.
 
 | Benchmark | Network |
 |---|---|
@@ -138,7 +149,13 @@ for task in stream:
 | Average $\mathcal{A}_T$ over the tasks | `metric.average()` |
 | Cumulative error, to select hyperparameters (lower is better) | `metric.cumulative_error()` |
 
-A ready-made skeleton is in `notebooks/02-plasticity-experiments.ipynb`.
+The same loop is ready to use in `notebooks/02-plasticity-experiments.ipynb`. For the long runs, use the script. After an interruption, the same command resumes the run:
+
+```bash
+python scripts/run_phase1.py random_label_mnist soft-reset --seed 0 --device cuda
+```
+
+It writes to `results/<benchmark>/`, which is ignored by git. Copy the runs to keep into `results/phase1/`.
 
 ### 4. Change a parameter
 
@@ -148,13 +165,12 @@ Edit the YAML file in `configs/`. Comments give the source of each value (paper 
 
 ## Status
 
-The [Phase I reproduction log](report/phase1-reproduction.md) records the MNIST
-protocol, captured results, and commands for the training and plotting scripts.
+The results on permuted MNIST and random-label MNIST are in [report/phase1-reproduction.md](report/phase1-reproduction.md).
 
 - [x] Plasticity task streams (MNIST / CIFAR-10)
-- [x] Online SGD and Hard Reset for the Phase I MNIST experiments
-- [x] One-step Soft Reset
-- [ ] Reproduction of Fig. 2
+- [x] Online SGD, Hard Reset and Soft Reset
+- [ ] L2 Init and Shrink & Perturb
+- [ ] Reproduction of Fig. 2 (done for the two MNIST benchmarks with the three methods above)
 - [ ] Limitations and extensions
 - [ ] Report
 
