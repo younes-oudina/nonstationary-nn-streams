@@ -77,7 +77,7 @@ class L2Init(OnlineSGD):
 
 
 class SoftReset:
-    """Soft Reset with one update of the retention (Algorithm 1 with K = 1).
+    """Soft Reset (Algorithm 1). "Soft Reset" in the figures of the paper has one gamma step.
 
     At each batch, the parameters move towards their initial values, then take an SGD step.
     The strength of the move is learned from the batch, without the task boundaries. There is
@@ -90,11 +90,12 @@ class SoftReset:
         s: ratio between the posterior and the prior standard deviations.
         prior_std: prior standard deviation around the initial parameters.
         seed: seed of the prior samples.
+        gamma_steps: gradient steps on ``gamma`` at each batch (K_gamma).
     """
 
     def __init__(
         self, model: nn.Module, *, lr: float, retention_lr: float, s: float,
-        prior_std: float, seed: int,
+        prior_std: float, seed: int, gamma_steps: int = 1,
     ) -> None:
         if not (math.isfinite(lr) and lr > 0):
             raise ValueError("lr must be finite and positive")
@@ -102,8 +103,11 @@ class SoftReset:
             raise ValueError("retention_lr must be finite and nonnegative")
         if not (0 < s <= 1 and math.isfinite(prior_std) and prior_std >= 0):
             raise ValueError("require 0 < s <= 1 and a finite nonnegative prior_std")
+        if gamma_steps < 1:
+            raise ValueError("gamma_steps must be positive")
         self.model = model
         self.lr, self.retention_lr, self.s, self.prior_std = lr, retention_lr, s, prior_std
+        self.gamma_steps = gamma_steps
         self.params = dict(model.named_parameters())
         self.initial = {name: p.detach().clone() for name, p in self.params.items()}
         first = next(iter(self.params.values()))
@@ -123,37 +127,84 @@ class SoftReset:
         return logits
 
     def estimate_retention(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-        """Take one projected gradient step from unit retention using one prior draw."""
-        self.noise.normal_(std=self.prior_std, generator=self.generator)
-        one = self.noise.new_ones(len(self.params), requires_grad=True)
-        s_squared = self.s ** 2
-        scale = (1 + one.square() * (s_squared - 1)).sqrt()
-        sampled = {
-            name: p.detach() + (1 - gamma) * (self.initial[name] - p.detach())
-            + std * noise.view_as(p)
-            for (name, p), gamma, std, noise in zip(
-                self.params.items(), one.unbind(), scale.unbind(), self.noise_chunks, strict=True
-            )
-        }
-        loss = cross_entropy(functional_call(self.model, sampled, (x,)), y)
-        (grad,) = torch.autograd.grad(loss, one)
-        return (1 - self.retention_lr * grad).clamp_(0, 1)
+        """Take projected gradient steps from unit retention, with one prior draw per step."""
+        gamma = self.noise.new_ones(len(self.params))
+        for _ in range(self.gamma_steps):
+            self.noise.normal_(std=self.prior_std, generator=self.generator)
+            gamma.requires_grad_(True)
+            scale = (1 + gamma.square() * (self.s**2 - 1)).sqrt()
+            sampled = {
+                name: p.detach() + (1 - g) * (self.initial[name] - p.detach())
+                + std * noise.view_as(p)
+                for (name, p), g, std, noise in zip(
+                    self.params.items(), gamma.unbind(), scale.unbind(), self.noise_chunks,
+                    strict=True,
+                )
+            }
+            loss = cross_entropy(functional_call(self.model, sampled, (x,)), y)
+            (grad,) = torch.autograd.grad(loss, gamma)
+            gamma = (gamma.detach() - self.retention_lr * grad).clamp_(0, 1)
+        return gamma
 
-    def update(self, x: torch.Tensor, y: torch.Tensor, retention: torch.Tensor) -> None:
-        """Move parameters first and evaluate the SGD gradient at the moved point."""
+    def reset(self, retention: torch.Tensor) -> torch.Tensor:
+        """Move the parameters (Eq. 17) and return their learning rates (Eq. 18)."""
         with torch.no_grad():
             for (name, p), gamma in zip(self.params.items(), retention.unbind(), strict=True):
                 p.lerp_(self.initial[name], 1 - gamma)
-        loss = cross_entropy(self.model(x), y)
-        grads = torch.autograd.grad(loss, tuple(self.params.values()))
         squared = retention.square()
-        rates = self.lr * (squared + (1 - squared) / self.s**2)
+        return self.lr * (squared + (1 - squared) / self.s**2)
+
+    def gradients(self, x: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        """Gradient of the loss at the current parameters."""
+        return torch.autograd.grad(cross_entropy(self.model(x), y), tuple(self.params.values()))
+
+    def update(self, x: torch.Tensor, y: torch.Tensor, retention: torch.Tensor) -> None:
+        """Move the parameters first, then take an SGD step from the moved point (Eq. 19)."""
+        rates = self.reset(retention)
+        grads = self.gradients(x, y)
         with torch.no_grad():
             for p, grad, rate in zip(self.params.values(), grads, rates.unbind(), strict=True):
                 p.sub_(rate * grad)
 
 
-METHODS = ("sgd", "hard-reset", "l2-init", "soft-reset")
+class SoftResetProximal(SoftReset):
+    """Soft Reset with several updates of the parameters at each batch (Algorithm 3).
+
+    After the move, it takes ``theta_steps`` gradient steps on the same batch, on the loss plus
+    a penalty that keeps the parameters close to the moved point ``target`` (Eq. 41):
+    ``prox_lambda / 2 * ||theta - target||^2 / r``, where ``r`` multiplies the learning rate.
+    With one step, it is :class:`SoftReset`, since the penalty is zero at ``target``.
+
+    Args:
+        theta_steps: gradient steps on the parameters at each batch (K_theta).
+        prox_lambda: strength of the penalty.
+        **kwargs: arguments of :class:`SoftReset`.
+    """
+
+    def __init__(
+        self, model: nn.Module, *, theta_steps: int, prox_lambda: float, **kwargs: Any
+    ) -> None:
+        super().__init__(model, **kwargs)
+        if theta_steps < 1:
+            raise ValueError("theta_steps must be positive")
+        if not (math.isfinite(prox_lambda) and prox_lambda >= 0):
+            raise ValueError("prox_lambda must be finite and nonnegative")
+        self.theta_steps, self.prox_lambda = theta_steps, prox_lambda
+
+    def update(self, x: torch.Tensor, y: torch.Tensor, retention: torch.Tensor) -> None:
+        rates = self.reset(retention)
+        targets = [p.detach().clone() for p in self.params.values()]
+        for _ in range(self.theta_steps):
+            grads = self.gradients(x, y)
+            with torch.no_grad():
+                for p, target, grad, rate in zip(
+                    self.params.values(), targets, grads, rates.unbind(), strict=True
+                ):
+                    # The rate is lr * r, so r cancels out in the gradient of the penalty.
+                    p.sub_(rate * grad + self.lr * self.prox_lambda * (p - target))
+
+
+METHODS = ("sgd", "hard-reset", "l2-init", "soft-reset", "soft-reset-proximal")
 
 
 def build_method(
@@ -163,15 +214,21 @@ def build_method(
     seed: int = 0,
     *,
     s: float = 0.6,
-    retention_lr: float = 0.1,
+    retention_lr: float | None = None,
     p: float = 0.1,
+    prox_lambda: float = 0.01,
     l2_lambda: float = 1e-3,
 ) -> OnlineSGD | HardReset | L2Init | SoftReset:
     """Build a method that trains ``model`` in place, with the ``optim`` section of a config.
 
-    ``seed``, ``s``, ``retention_lr`` and ``p`` are only used by Soft Reset. Its prior standard
+    ``seed``, ``s``, ``retention_lr`` and ``p`` are used by the two Soft Resets. The prior standard
     deviation is ``p / sqrt(N)``, with ``N`` the width of the hidden layers (App. D.1, p = 0.1).
-    The defaults of ``s`` and ``retention_lr`` are in the ranges of the paper, not tuned.
+    By default, ``retention_lr`` is the best value of the paper on random-label MNIST: 0.1 for
+    Soft Reset (Fig. 10) and 1e-4 for the proximal one (Fig. 13), which takes 10 steps on
+    ``gamma`` and 10 on the parameters (App. E).
+
+    ``prox_lambda`` is only used by Soft Reset Proximal. The paper selects it among 1, 0.1 and
+    0.01 but does not give the best value: 0.01 is assumed.
 
     ``l2_lambda`` is only used by L2 Init. Its default is the best value of the paper on
     random-label MNIST (Fig. 11), the only benchmark for which it gives one.
@@ -191,6 +248,13 @@ def build_method(
     if cfg["model"]["type"] != "mlp":
         raise NotImplementedError("the prior of Soft Reset is only defined for the MLP")
     prior_std = p / cfg["model"]["hidden_sizes"][0] ** 0.5
-    return SoftReset(
-        model, lr=lr, retention_lr=retention_lr, s=s, prior_std=prior_std, seed=seed
+    if retention_lr is None:
+        retention_lr = 0.1 if name == "soft-reset" else 1e-4
+    kwargs = {
+        "lr": lr, "retention_lr": retention_lr, "s": s, "prior_std": prior_std, "seed": seed
+    }
+    if name == "soft-reset":
+        return SoftReset(model, **kwargs)
+    return SoftResetProximal(
+        model, gamma_steps=10, theta_steps=10, prox_lambda=prox_lambda, **kwargs
     )

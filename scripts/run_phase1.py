@@ -19,7 +19,7 @@ from softresets.config import REPO_ROOT, load_config
 from softresets.data import build_stream
 from softresets.metrics import OnlineAccuracy
 from softresets.models import INITS, build_model
-from softresets.optim import METHODS, L2Init, SoftReset, build_method
+from softresets.optim import METHODS, L2Init, SoftReset, SoftResetProximal, build_method
 
 BENCHMARKS = ("permuted_mnist", "random_label_mnist", "random_label_cifar10")
 SWITCH_BATCHES = 32  # the retention is saved for the first batches of each task
@@ -34,9 +34,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tasks", type=int, help="number of tasks, for a short run")
     parser.add_argument("--epochs", type=int, help="epochs per task, instead of the config")
     parser.add_argument("--init", choices=INITS, help="initialisation, instead of the config")
-    parser.add_argument("--s", type=float, default=0.6, help="Soft Reset only")
-    parser.add_argument("--retention-lr", type=float, default=0.1, help="Soft Reset only")
-    parser.add_argument("--p", type=float, default=0.1, help="Soft Reset only")
+    parser.add_argument("--lr", type=float, help="learning rate, instead of the config")
+    parser.add_argument("--s", type=float, default=0.6, help="Soft Resets only")
+    parser.add_argument("--retention-lr", type=float, help="Soft Resets only")
+    parser.add_argument("--p", type=float, default=0.1, help="Soft Resets only")
+    parser.add_argument(
+        "--prox-lambda", type=float, default=0.01, help="Soft Reset Proximal only"
+    )
     parser.add_argument("--l2-lambda", type=float, default=1e-3, help="L2 Init only")
     parser.add_argument(
         "--output", type=Path, help="default: results/<benchmark>-<init>/<method>-<seed>.json"
@@ -72,6 +76,8 @@ def main() -> None:
         cfg["stream"]["num_tasks"] = args.tasks
     if args.epochs is not None:
         cfg["stream"]["epochs_per_task"] = args.epochs
+    if args.lr is not None:
+        cfg["optim"]["lr"] = args.lr
     if args.init is not None:
         cfg["model"]["init"] = args.init
 
@@ -80,7 +86,8 @@ def main() -> None:
     model = build_model(cfg, args.seed, args.device)
     method = build_method(
         args.method, cfg, model, args.seed,
-        s=args.s, retention_lr=args.retention_lr, p=args.p, l2_lambda=args.l2_lambda,
+        s=args.s, retention_lr=args.retention_lr, p=args.p,
+        prox_lambda=args.prox_lambda, l2_lambda=args.l2_lambda,
     )
     run = {
         "benchmark": args.benchmark, "method": args.method, "seed": args.seed, "config": cfg,
@@ -92,6 +99,11 @@ def main() -> None:
         run["soft_reset"] = {
             "s": method.s, "retention_lr": method.retention_lr, "prior_std": method.prior_std,
             "parameter_names": list(method.params),
+        }
+    if isinstance(method, SoftResetProximal):
+        run["soft_reset"] |= {
+            "gamma_steps": method.gamma_steps, "theta_steps": method.theta_steps,
+            "prox_lambda": method.prox_lambda,
         }
 
     folder = f"{args.benchmark}-{cfg['model']['init']}"

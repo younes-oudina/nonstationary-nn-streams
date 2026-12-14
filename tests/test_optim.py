@@ -9,7 +9,7 @@ from torch.nn.functional import cross_entropy
 
 from softresets.config import load_config
 from softresets.models import build_model, input_shape
-from softresets.optim import METHODS, SoftReset, build_method
+from softresets.optim import METHODS, SoftReset, SoftResetProximal, build_method
 
 CONFIGS = Path(__file__).parents[1] / "configs"
 
@@ -38,7 +38,7 @@ def test_step_returns_the_predictions_before_the_update(setup, name):
 @pytest.mark.parametrize("path", sorted(CONFIGS.glob("*.yaml")), ids=lambda p: p.stem)
 def test_methods_learn_a_batch(path, name):
     model = build_model(path)
-    if name == "soft-reset" and load_config(path)["model"]["type"] != "mlp":
+    if name.startswith("soft-reset") and load_config(path)["model"]["type"] != "mlp":
         with pytest.raises(NotImplementedError):
             build_method(name, path, model)
         return
@@ -46,7 +46,8 @@ def test_methods_learn_a_batch(path, name):
     x = torch.rand(16, *input_shape(path), generator=g)
     y = torch.randint(0, 10, (16,), generator=g)
     method = build_method(name, path, model)
-    losses = [cross_entropy(method.step(x, y), y).item() for _ in range(100)]
+    batches = 10 if name == "soft-reset-proximal" else 100  # it takes 10 steps per batch
+    losses = [cross_entropy(method.step(x, y), y).item() for _ in range(batches)]
     assert losses[-1] < losses[0]
 
 
@@ -197,3 +198,71 @@ def test_retention_step_matches_finite_differences():
     for name, p in model.named_parameters():
         torch.testing.assert_close(p, current[name])
         assert p.grad is None
+
+
+@pytest.mark.parametrize("gamma_steps", [1, 3])
+@pytest.mark.parametrize("theta_steps", [1, 4])
+def test_soft_resets_follow_the_algorithms_of_the_paper(gamma_steps, theta_steps):
+    """Compare with a literal transcription of Algorithm 1 (theta_steps = 1) and 3."""
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(0)
+        model = torch.nn.Linear(3, 2).double()
+    lr, eta, s, prior_std, lam = 0.1, 0.2, 0.5, 0.05, 0.3
+    kwargs = {
+        "lr": lr, "retention_lr": eta, "s": s, "prior_std": prior_std, "seed": 2,
+        "gamma_steps": gamma_steps,
+    }
+    if theta_steps == 1:
+        method = SoftReset(model, **kwargs)
+    else:
+        method = SoftResetProximal(model, theta_steps=theta_steps, prox_lambda=lam, **kwargs)
+    theta_0 = [p.detach().clone() for p in model.parameters()]
+    with torch.no_grad():  # away from the initial values, so that the resets matter
+        model.weight.add_(torch.tensor([[2.0], [-2.0]]))
+        model.bias.sub_(1.0)
+    theta = [p.detach().clone() for p in model.parameters()]
+    noise_rng = torch.Generator().manual_seed(2)
+    data_rng = torch.Generator().manual_seed(3)
+
+    def loss(params):
+        return cross_entropy(torch.nn.functional.linear(x, *params), y)
+
+    resets = 0
+    for _ in range(4):
+        x = torch.randn(8, 3, dtype=torch.float64, generator=data_rng)
+        y = torch.randint(0, 2, (8,), generator=data_rng)
+        gamma = torch.ones(2, dtype=torch.float64)
+        for _ in range(gamma_steps):
+            noise = torch.empty(8, dtype=torch.float64).normal_(std=prior_std, generator=noise_rng)
+            noise = [noise[:6].view(2, 3), noise[6:]]
+            gamma = gamma.detach().requires_grad_()
+            log_likelihood = -loss([
+                g * p + (1 - g) * p0 + e * (1 - g**2 + g**2 * s**2).sqrt()
+                for g, p, p0, e in zip(gamma, theta, theta_0, noise, strict=True)
+            ])
+            (grad,) = torch.autograd.grad(log_likelihood, gamma)
+            gamma = (gamma + eta * grad).clamp(0, 1).detach()
+        r = gamma**2 + (1 - gamma**2) / s**2
+        target = [g * p + (1 - g) * p0 for g, p, p0 in zip(gamma, theta, theta_0, strict=True)]
+        theta = target
+        for _ in range(theta_steps):
+            theta = [p.detach().requires_grad_() for p in theta]
+            penalty = sum(
+                ((p - t) ** 2).sum() / k for p, t, k in zip(theta, target, r, strict=True)
+            )
+            grads = torch.autograd.grad(loss(theta) + lam / 2 * penalty, theta)
+            theta = [p.detach() - lr * k * g for p, k, g in zip(theta, r, grads, strict=True)]
+
+        method.step(x, y)
+        torch.testing.assert_close(method.retention, gamma)
+        for p, want in zip(model.parameters(), theta, strict=True):
+            torch.testing.assert_close(p, want)
+        resets += int((gamma < 1).sum())
+    assert resets > 0
+
+
+def test_soft_reset_proximal_settings_of_the_paper(setup):
+    cfg, model, _, _ = setup
+    method = build_method("soft-reset-proximal", cfg, model)
+    assert (method.gamma_steps, method.theta_steps, method.retention_lr) == (10, 10, 1e-4)
+    assert build_method("soft-reset", cfg, model).gamma_steps == 1
