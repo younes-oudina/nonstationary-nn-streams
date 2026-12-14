@@ -29,7 +29,7 @@ model:
   type: mlp
   hidden_sizes: [256, 256, 256, 256]  # [SR] D.2
   activation: relu                    # [SR] D.2
-  init: pytorch_default               # assumed ([SR] does not specify)
+  init: pytorch_default               # or lecun; assumed ([SR] does not specify)
 
 optim:
   name: sgd

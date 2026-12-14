@@ -132,7 +132,7 @@ def test_invalid_inputs(data):
 
 @pytest.mark.parametrize(
     ("name", "shape", "epochs", "crop"),
-    [("random_label_mnist", (1, 28, 28), 400, 24), ("random_label_cifar10", (3, 32, 32), 70, 28)],
+    [("random_label_mnist", (1, 28, 28), 70, 24), ("random_label_cifar10", (3, 32, 32), 400, 28)],
 )
 def test_from_config_matches_paper_setup(name, shape, epochs, crop):
     cfg = load_config(Path(__file__).parents[1] / "configs" / f"{name}.yaml")

@@ -29,7 +29,7 @@ model:
   type: mlp
   hidden_sizes: [256, 256, 256, 256]  # [SR] D.1: 4 hidden layers; width 256 is that of the main backbone ([K] uses 2 x 100)
   activation: relu
-  init: pytorch_default               # [K] Sec. 5; [SR] does not specify
+  init: pytorch_default               # or lecun; [K] Sec. 5, [SR] does not specify
 
 optim:
   name: sgd            # [SR]: online SGD with a fixed learning rate

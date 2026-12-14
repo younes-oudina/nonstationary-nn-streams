@@ -57,10 +57,29 @@ def test_changes_of_the_config_are_followed():
     assert model(torch.rand(2, 3 * 32 * 32)).shape == (2, 10) and len(model.hidden) == 1
 
 
+@pytest.mark.parametrize("name", ["random_label_mnist", "permuted_patch_mnist"])
+def test_lecun_init(name):
+    cfg = load_config(CONFIGS / f"{name}.yaml")
+    default = build_model(cfg, seed=0)
+    cfg["model"]["init"] = "lecun"
+    model, same, other = (build_model(cfg, seed=s) for s in (0, 0, 1))
+    layers = [m for m in model.modules() if isinstance(m, torch.nn.Linear | torch.nn.Conv2d)]
+    assert len(layers) == (5 if name == "random_label_mnist" else 6)
+    for layer in layers:
+        fan_in = layer.weight[0].numel()
+        assert torch.isclose(layer.weight.std() * fan_in**0.5, torch.tensor(1.0), atol=0.15)
+        assert layer.weight.abs().max() * fan_in**0.5 <= 2.28  # truncated
+        assert not layer.bias.any()
+    first = [next(m.parameters()) for m in (model, same, other, default)]
+    assert torch.equal(first[0], first[1])
+    assert not torch.equal(first[0], first[2]) and not torch.equal(first[0], first[3])
+
+
 def test_errors():
     for name, section, key, value in [
         ("permuted_mnist", "model", "type", "nope"),
         ("permuted_mnist", "model", "activation", "tanh"),
+        ("permuted_mnist", "model", "init", "nope"),
         ("permuted_mnist", "data", "flatten", False),  # MLP on images
         ("permuted_patch_mnist", "data", "flatten", True),  # CNN on vectors
         ("permuted_patch_mnist", "model", "pool_after", [5]),

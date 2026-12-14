@@ -16,6 +16,7 @@ from torch import nn
 from softresets.config import read_config
 
 _IMAGE_SHAPES = {"mnist": (1, 28, 28), "cifar10": (3, 32, 32)}
+INITS = ("pytorch_default", "lecun")
 
 
 class MLP(nn.Module):
@@ -80,6 +81,23 @@ class CNN(nn.Module):
         return self.output(x)
 
 
+def lecun_init_(model: nn.Module) -> None:
+    """LeCun initialisation, in place: weights of variance ``1 / fan_in``, zero biases.
+
+    Same as ``lecun_normal`` in JAX: the normal distribution is truncated at two standard
+    deviations, and 0.8796 (its standard deviation after truncation) corrects the variance.
+    The default of PyTorch has a variance 3 times smaller for the weights, and random biases.
+
+    On random-label CIFAR-10, SGD with a learning rate of 0.1 often diverges from it.
+    """
+    for layer in model.modules():
+        if isinstance(layer, nn.Linear | nn.Conv2d):
+            fan_in = layer.weight[0].numel()
+            std = fan_in**-0.5 / 0.87962566103423978
+            nn.init.trunc_normal_(layer.weight, std=std, a=-2 * std, b=2 * std)
+            nn.init.zeros_(layer.bias)
+
+
 def input_shape(config: str | Path | dict[str, Any]) -> tuple[int, ...]:
     """Shape of one input of the stream of a config, without the batch dimension."""
     cfg = read_config(config)
@@ -108,9 +126,11 @@ def build_model(
     """
     cfg = read_config(config)
     model_cfg = cfg["model"]
-    for key, known in (("activation", "relu"), ("init", "pytorch_default")):
-        if model_cfg.get(key, known) != known:
-            raise ValueError(f"model.{key} must be {known!r}, got {model_cfg[key]!r}")
+    if model_cfg.get("activation", "relu") != "relu":
+        raise ValueError(f"model.activation must be 'relu', got {model_cfg['activation']!r}")
+    init = model_cfg.get("init", "pytorch_default")
+    if init not in INITS:
+        raise ValueError(f"unknown model.init {init!r}, expected one of {INITS}")
     shape = input_shape(cfg)
     num_classes = cfg["stream"].get("num_classes", 10)
     seed = cfg["seeds"][0] if seed is None else seed
@@ -134,4 +154,6 @@ def build_model(
             )
         else:
             raise ValueError(f"unknown model type {model_cfg['type']!r}, expected 'mlp' or 'cnn'")
+        if init == "lecun":
+            lecun_init_(model)
     return model.to(device)

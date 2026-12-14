@@ -18,7 +18,7 @@ import torch
 from softresets.config import REPO_ROOT, load_config
 from softresets.data import build_stream
 from softresets.metrics import OnlineAccuracy
-from softresets.models import build_model
+from softresets.models import INITS, build_model
 from softresets.optim import METHODS, SoftReset, build_method
 
 BENCHMARKS = ("permuted_mnist", "random_label_mnist", "random_label_cifar10")
@@ -32,11 +32,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--tasks", type=int, help="number of tasks, for a short run")
-    parser.add_argument("--epochs", type=int, help="epochs per task, for a short run")
+    parser.add_argument("--epochs", type=int, help="epochs per task, instead of the config")
+    parser.add_argument("--init", choices=INITS, help="initialisation, instead of the config")
     parser.add_argument("--s", type=float, default=0.6, help="Soft Reset only")
     parser.add_argument("--retention-lr", type=float, default=0.1, help="Soft Reset only")
     parser.add_argument(
-        "--output", type=Path, help="default: results/<benchmark>/<method>-<seed>.json"
+        "--output", type=Path, help="default: results/<benchmark>-<init>/<method>-<seed>.json"
     )
     return parser.parse_args()
 
@@ -69,6 +70,8 @@ def main() -> None:
         cfg["stream"]["num_tasks"] = args.tasks
     if args.epochs is not None:
         cfg["stream"]["epochs_per_task"] = args.epochs
+    if args.init is not None:
+        cfg["model"]["init"] = args.init
 
     torch.set_num_threads(1)  # faster than several threads for these small networks
     stream = build_stream(cfg, args.seed, device=args.device)
@@ -86,8 +89,8 @@ def main() -> None:
             "parameter_names": list(method.params),
         }
 
-    name = f"{args.benchmark}/{args.method}-{args.seed}.json"
-    output = args.output or REPO_ROOT / "results" / name
+    folder = f"{args.benchmark}-{cfg['model']['init']}"
+    output = args.output or REPO_ROOT / "results" / folder / f"{args.method}-{args.seed}.json"
     checkpoint = output.with_suffix(".ckpt")
     rows = []
     if checkpoint.exists():

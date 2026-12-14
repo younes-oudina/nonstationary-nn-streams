@@ -33,7 +33,7 @@ model:
   pool_after: [2, 4]                  # 2x2 max-pooling after these convolutions
   fc_size: 256                        # first fully-connected layer, the second is the output
   activation: relu                    # assumed
-  init: pytorch_default               # assumed ([SR] does not specify)
+  init: pytorch_default               # or lecun; assumed ([SR] does not specify)
 
 optim:
   name: sgd
