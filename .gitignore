@@ -27,6 +27,7 @@ data/*
 # --- Résultats / checkpoints ---
 results/*
 !results/figures/
+!results/phase1/
 checkpoints/
 *.pt
 *.pth
