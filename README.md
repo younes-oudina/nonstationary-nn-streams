@@ -152,14 +152,14 @@ To add a method, write a class with `start_task` and `step` in `src/softresets/o
 The same loop is ready to use in `notebooks/02-plasticity-experiments.ipynb`. For the long runs, use the script. After an interruption, the same command resumes the run:
 
 ```bash
-python scripts/run_phase1.py random_label_mnist soft-reset --seed 0 --device cuda
+python scripts/run_phase1.py random_label_mnist soft-reset --init lecun --seed 0 --device cuda
 ```
 
-It writes to `results/<benchmark>/`, which is ignored by git. Copy the runs to keep into `results/phase1/`.
+`--init` is `pytorch_default` (default) or `lecun`. The script writes to `results/<benchmark>-<init>/`, which is ignored by git. Copy the runs to keep into `results/phase1/`.
 
 ### 4. Change a parameter
 
-Edit the YAML file in `configs/`. Comments give the source of each value (paper or assumption). For example, in `random_label_mnist.yaml`, `crop_mode: fixed` keeps one crop per image and `crop_mode: redraw` draws a new one at each step.
+Edit the YAML file in `configs/`. Comments give the source of each value (paper or assumption). For example, in `random_label_mnist.yaml`, `crop_mode: fixed` keeps one crop per image and `crop_mode: redraw` draws a new one at each step. `init` is the initialisation of the network: `pytorch_default` or `lecun`.
 
 `data.split` is `test` by default: the 10,000 images of the test split are the fixed image set shared by every task. The streams are illustrated in `notebooks/01-benchmark-analysis.ipynb`.
 
@@ -170,7 +170,9 @@ The results on permuted MNIST and random-label MNIST are in [report/phase1-repro
 - [x] Plasticity task streams (MNIST / CIFAR-10)
 - [x] Online SGD, Hard Reset and Soft Reset
 - [ ] L2 Init and Shrink & Perturb
-- [ ] Reproduction of Fig. 2 (done for the two MNIST benchmarks with the three methods above)
+- [x] Permuted MNIST of Fig. 2, with these three methods
+- [ ] Random-label MNIST of Fig. 2: to run again with 70 epochs per task
+- [ ] Random-label CIFAR-10 of Fig. 2
 - [ ] Limitations and extensions
 - [ ] Report
 
