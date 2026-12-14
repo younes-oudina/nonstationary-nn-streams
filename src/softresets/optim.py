@@ -1,17 +1,70 @@
-"""One-step automatic Soft Reset (Galashov et al., Algorithm 1)."""
+"""Learning methods: how the parameters are updated along the stream (Galashov et al. 2024).
+
+All the methods have the same interface, so the experiment loop does not depend on them:
+
+- ``start_task()`` is called at the start of each task (only Hard Reset uses it);
+- ``step(x, y)`` predicts on a batch, then updates the model in place. It returns the
+  predictions made *before* the update.
+"""
 
 from __future__ import annotations
 
 import math
+from pathlib import Path
+from typing import Any
 
 import torch
 from torch import nn
 from torch.func import functional_call
 from torch.nn.functional import cross_entropy
 
+from softresets.config import read_config
+
+
+class OnlineSGD:
+    """SGD with a fixed learning rate, one step per batch, never reset."""
+
+    def __init__(self, model: nn.Module, *, lr: float) -> None:
+        self.model = model
+        self.optimizer = torch.optim.SGD(model.parameters(), lr=lr)
+
+    def start_task(self) -> None:
+        """Nothing to do: online SGD ignores the task boundaries."""
+
+    def step(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        logits = self.model(x)
+        self.optimizer.zero_grad()
+        cross_entropy(logits, y).backward()
+        self.optimizer.step()
+        return logits.detach()
+
+
+class HardReset(OnlineSGD):
+    """Online SGD restarted from the same initial parameters at each task."""
+
+    def __init__(self, model: nn.Module, *, lr: float) -> None:
+        super().__init__(model, lr=lr)
+        self.initial = {name: p.detach().clone() for name, p in model.state_dict().items()}
+
+    def start_task(self) -> None:
+        self.model.load_state_dict(self.initial)
+
 
 class SoftReset:
-    """One retention coefficient per parameter tensor, including separate biases."""
+    """Soft Reset with one update of the retention (Algorithm 1 with K = 1).
+
+    At each batch, the parameters move towards their initial values, then take an SGD step.
+    The strength of the move is learned from the batch, without the task boundaries. There is
+    one retention coefficient ``gamma`` per parameter tensor, so separate ones for the weights
+    and the biases: 1 keeps the parameters, 0 resets them.
+
+    Args:
+        lr: base learning rate of the parameters.
+        retention_lr: learning rate of ``gamma``.
+        s: ratio between the posterior and the prior standard deviations.
+        prior_std: prior standard deviation around the initial parameters.
+        seed: seed of the prior samples.
+    """
 
     def __init__(
         self, model: nn.Module, *, lr: float, retention_lr: float, s: float,
@@ -31,6 +84,17 @@ class SoftReset:
         self.generator = torch.Generator(device=first.device).manual_seed(seed)
         self.noise = first.new_empty(sum(p.numel() for p in self.params.values()))
         self.noise_chunks = self.noise.split([p.numel() for p in self.params.values()])
+        self.retention = first.new_ones(len(self.params))  # gamma of the last step
+
+    def start_task(self) -> None:
+        """Nothing to do: Soft Reset is not told about the task boundaries."""
+
+    def step(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        with torch.no_grad():
+            logits = self.model(x)
+        self.retention = self.estimate_retention(x, y)
+        self.update(x, y, self.retention)
+        return logits
 
     def estimate_retention(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         """Take one projected gradient step from unit retention using one prior draw."""
@@ -61,3 +125,40 @@ class SoftReset:
         with torch.no_grad():
             for p, grad, rate in zip(self.params.values(), grads, rates.unbind(), strict=True):
                 p.sub_(rate * grad)
+
+
+METHODS = ("sgd", "hard-reset", "soft-reset")
+
+
+def build_method(
+    name: str,
+    config: str | Path | dict[str, Any],
+    model: nn.Module,
+    seed: int = 0,
+    *,
+    s: float = 0.6,
+    retention_lr: float = 0.1,
+    p: float = 0.1,
+) -> OnlineSGD | HardReset | SoftReset:
+    """Build a method that trains ``model`` in place, with the ``optim`` section of a config.
+
+    ``seed``, ``s``, ``retention_lr`` and ``p`` are only used by Soft Reset. Its prior standard
+    deviation is ``p / sqrt(N)``, with ``N`` the width of the hidden layers (App. D.1, p = 0.1).
+    The defaults of ``s`` and ``retention_lr`` are in the ranges of the paper, not tuned.
+    """
+    if name not in METHODS:
+        raise ValueError(f"unknown method {name!r}, expected one of {METHODS}")
+    cfg = read_config(config)
+    if cfg["optim"]["name"] != "sgd":
+        raise ValueError(f"unknown optimizer {cfg['optim']['name']!r}, expected 'sgd'")
+    lr = cfg["optim"]["lr"]
+    if name == "sgd":
+        return OnlineSGD(model, lr=lr)
+    if name == "hard-reset":
+        return HardReset(model, lr=lr)
+    if cfg["model"]["type"] != "mlp":
+        raise NotImplementedError("the prior of Soft Reset is only defined for the MLP")
+    prior_std = p / cfg["model"]["hidden_sizes"][0] ** 0.5
+    return SoftReset(
+        model, lr=lr, retention_lr=retention_lr, s=s, prior_std=prior_std, seed=seed
+    )

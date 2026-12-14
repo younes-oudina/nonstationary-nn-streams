@@ -1,211 +1,142 @@
-"""Run one seeded optimizer on one of the proposed Phase I MNIST benchmarks."""
+"""Run one method on one benchmark and save its results, task by task, in a JSON file.
+
+    python scripts/run_phase1.py random_label_mnist soft-reset --seed 0 --device cuda
+
+The parameters come from configs/<benchmark>.yaml. The state is saved after each task next to
+the JSON file (.ckpt): run the same command again to resume an interrupted run.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
-import platform
 from pathlib import Path
 from time import perf_counter
 
 import torch
-from torch.nn.functional import cross_entropy
 
-from softresets.config import load_config
+from softresets.config import REPO_ROOT, load_config
 from softresets.data import build_stream
 from softresets.metrics import OnlineAccuracy
 from softresets.models import build_model
-from softresets.optim import SoftReset
+from softresets.optim import METHODS, SoftReset, build_method
 
-BENCHMARKS = ("permuted_mnist", "random_label_mnist")
-METHODS = ("sgd", "hard-reset", "soft-reset")
-
-
-def positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError("must be positive")
-    return number
+BENCHMARKS = ("permuted_mnist", "random_label_mnist", "random_label_cifar10")
+SWITCH_BATCHES = 32  # the retention is saved for the first batches of each task
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("benchmark", choices=BENCHMARKS)
     parser.add_argument("method", choices=METHODS)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--tasks", type=positive_int, help="override the config task count")
-    parser.add_argument("--epochs", type=positive_int, help="override epochs per task")
-    parser.add_argument("--label-mode", choices=("uniform", "permute"))
-    parser.add_argument("--crop-mode", choices=("fixed", "redraw"))
-    parser.add_argument("--split", choices=("train", "test"))
-    parser.add_argument("--lr", type=float, help="override the base learning rate")
-    parser.add_argument("--retention-lr", type=float, default=0.1)
-    parser.add_argument("--s", type=float, default=0.6)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
-    parser.add_argument("--threads", type=positive_int, default=1)
-    parser.add_argument("--root", type=Path, help="directory containing downloaded MNIST")
-    parser.add_argument("--download", action="store_true", help="download MNIST if absent")
-    parser.add_argument("--output", type=Path, required=True, help="unique output JSON path")
-    parser.add_argument("--checkpoint", type=Path, help="save and resume at task boundaries")
-    parser.add_argument("--boundary-batches", type=int, default=32)
-    args = parser.parse_args()
-    if args.boundary_batches < 0:
-        parser.error("--boundary-batches must be nonnegative")
-    if args.benchmark != "random_label_mnist" and (args.crop_mode or args.label_mode):
-        parser.error("--crop-mode and --label-mode require random_label_mnist")
-    return args
-
-
-def write_json(path: Path, payload: dict) -> None:
-    temporary = path.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n")
-    temporary.replace(path)
-
-
-def run(args: argparse.Namespace) -> None:
-    cfg = load_config(f"configs/{args.benchmark}.yaml")
-    for option, field in (
-        ("tasks", "num_tasks"), ("epochs", "epochs_per_task"),
-        ("label_mode", "label_mode"), ("crop_mode", "crop_mode"),
-    ):
-        value = getattr(args, option)
-        if value is not None:
-            cfg["stream"][field] = value
-    if args.split is not None:
-        cfg["data"]["split"] = args.split
-    lr = args.lr if args.lr is not None else cfg["optim"]["lr"]
-    if not (math.isfinite(lr) and lr > 0):
-        raise ValueError("the base learning rate must be finite and positive")
-    cfg["optim"]["lr"] = lr
-
-    torch.set_num_threads(args.threads)
-    stream = build_stream(
-        cfg, args.seed, root=args.root, device=args.device, download=args.download,
+    parser.add_argument("--tasks", type=int, help="number of tasks, for a short run")
+    parser.add_argument("--epochs", type=int, help="epochs per task, for a short run")
+    parser.add_argument("--s", type=float, default=0.6, help="Soft Reset only")
+    parser.add_argument("--retention-lr", type=float, default=0.1, help="Soft Reset only")
+    parser.add_argument(
+        "--output", type=Path, help="default: results/<benchmark>/<method>-<seed>.json"
     )
+    return parser.parse_args()
+
+
+def run_task(task, method) -> dict:
+    """Run a method on one task and return its row of results."""
+    metric = OnlineAccuracy()
+    retention = []
+    method.start_task()
+    for x, y in task.batches():
+        metric.update(method.step(x, y), y)
+        if isinstance(method, SoftReset):
+            retention.append(method.retention)
+    if not all(p.isfinite().all() for p in method.model.parameters()):
+        raise FloatingPointError(f"the parameters diverged in task {task.task_id}")
+    row = {"task": task.task_id, "online_accuracy": metric.end_task()}
+    if retention:
+        first = retention[:SWITCH_BATCHES]
+        row["retention_min"] = torch.stack(retention).amin(dim=0).tolist()
+        row["retention_boundary"] = {
+            "batch": list(range(len(first))), "values": torch.stack(first).tolist()
+        }
+    return row
+
+
+def main() -> None:
+    args = parse_args()
+    cfg = load_config(REPO_ROOT / "configs" / f"{args.benchmark}.yaml")
+    if args.tasks is not None:
+        cfg["stream"]["num_tasks"] = args.tasks
+    if args.epochs is not None:
+        cfg["stream"]["epochs_per_task"] = args.epochs
+
+    torch.set_num_threads(1)  # faster than several threads for these small networks
+    stream = build_stream(cfg, args.seed, device=args.device)
     model = build_model(cfg, args.seed, args.device)
-    params = tuple(model.parameters())
-    initial = None
-    if args.method == "hard-reset":
-        initial = {name: value.detach().clone() for name, value in model.state_dict().items()}
-    soft = None
-    sgd = None
-    prior_std = 0.1 / cfg["model"]["hidden_sizes"][0] ** 0.5
-    if args.method == "soft-reset":
-        soft = SoftReset(
-            model, lr=lr, retention_lr=args.retention_lr, s=args.s,
-            prior_std=prior_std, seed=args.seed,
-        )
-    else:
-        sgd = torch.optim.SGD(params, lr=lr, foreach=True)
-
-    payload = {
-        "benchmark": args.benchmark, "method": args.method, "seed": args.seed,
-        "config": cfg, "device": args.device, "threads": args.threads,
-        "torch_version": str(torch.__version__), "platform": platform.platform(),
-        "steps_per_task": stream.steps_per_task, "status": "in_progress", "tasks": [],
+    method = build_method(
+        args.method, cfg, model, args.seed, s=args.s, retention_lr=args.retention_lr
+    )
+    run = {
+        "benchmark": args.benchmark, "method": args.method, "seed": args.seed, "config": cfg,
+        "device": args.device, "steps_per_task": stream.steps_per_task,
     }
-    if soft is not None:
-        payload["soft_reset"] = {
-            "s": args.s, "retention_lr": args.retention_lr, "prior_std": prior_std,
-            "parameter_names": list(soft.params), "boundary_batches": args.boundary_batches,
+    if isinstance(method, SoftReset):
+        run["soft_reset"] = {
+            "s": method.s, "retention_lr": method.retention_lr, "prior_std": method.prior_std,
+            "parameter_names": list(method.params),
         }
 
-    args.output.parent.mkdir(exist_ok=True, parents=True)
-    if args.checkpoint is not None:
-        args.checkpoint.parent.mkdir(exist_ok=True, parents=True)
-        output_paths = (args.output.resolve(), args.output.with_suffix(".json.tmp").resolve())
-        if args.checkpoint.resolve() in output_paths:
-            raise ValueError("the checkpoint and JSON paths must differ")
-        resume_and_train(args, stream, model, payload, params, initial, soft, sgd)
-    else:
-        with args.output.open("x") as file:
-            json.dump(payload, file, indent=2)
-        train(args, stream, model, payload, params, initial, soft, sgd)
+    name = f"{args.benchmark}/{args.method}-{args.seed}.json"
+    output = args.output or REPO_ROOT / "results" / name
+    checkpoint = output.with_suffix(".ckpt")
+    rows = []
+    if checkpoint.exists():
+        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        if state["run"] != run:
+            raise SystemExit(f"{checkpoint} comes from a run with other parameters")
+        rows = state["rows"]
+        model.load_state_dict(state["model"])
+        if isinstance(method, SoftReset):
+            method.generator.set_state(state["generator"])
+        print(f"resuming at task {len(rows)}")
+    elif output.exists():
+        raise SystemExit(f"{output} already exists")
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    start = perf_counter() - (rows[-1]["seconds"] if rows else 0.0)
+    for task_id in range(len(rows), len(stream)):
+        row = run_task(stream.task(task_id), method)
+        row["seconds"] = perf_counter() - start
+        rows.append(row)
+        save(output, checkpoint, run, rows, method, done=len(rows) == len(stream))
+        if task_id % 10 == 0 or len(rows) == len(stream):
+            print(f"task {task_id:3d}: A_t = {row['online_accuracy']:.3f} "
+                  f"({row['seconds']:.0f}s)", flush=True)
 
 
-def resume_and_train(args, stream, model, payload, params, initial, soft, sgd):
-    import fcntl
-
-    lock_path = args.checkpoint.with_name(args.checkpoint.name + ".lock")
-    with lock_path.open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if args.checkpoint.exists():
-            state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-            saved = state["payload"]
-            if any(saved.get(key) != value for key, value in payload.items()
-                   if key not in {"status", "tasks"}):
-                raise ValueError("checkpoint belongs to a different experiment or environment")
-            payload = saved
-            model.load_state_dict(state["model"])
-            if soft is not None:
-                soft.generator.set_state(state["retention_rng"])
-            write_json(args.output, payload)
-        elif args.output.exists():
-            if json.loads(args.output.read_text()) != payload:
-                raise FileExistsError(f"{args.output} has results but no checkpoint")
-        else:
-            write_json(args.output, payload)
-        train(args, stream, model, payload, params, initial, soft, sgd)
-
-
-def train(args, stream, model, payload, params, initial, soft, sgd):
-    tasks = payload["tasks"]
-    started = perf_counter() - (tasks[-1]["seconds"] if tasks else 0)
-    for task_id in range(len(tasks), len(stream)):
-        task = stream.task(task_id)
-        metric = OnlineAccuracy()
-        if initial is not None and task.task_id > 0:
-            model.load_state_dict(initial)
-        minimum = None
-        boundary = []
-        for batch, (x, y) in enumerate(task.batches()):
-            if soft is None:
-                sgd.zero_grad(set_to_none=True)
-                logits = model(x)
-                metric.update(logits, y)
-                cross_entropy(logits, y).backward()
-                sgd.step()
-            else:
-                with torch.no_grad():
-                    metric.update(model(x), y)
-                retention = soft.estimate_retention(x, y)
-                soft.update(x, y, retention)
-                minimum = retention if minimum is None else torch.minimum(minimum, retention)
-                if batch < args.boundary_batches or batch >= len(task) - args.boundary_batches:
-                    boundary.append((batch, retention))
-
-        accuracy = metric.end_task()
-        if not all(torch.isfinite(p).all().item() for p in params):
-            raise FloatingPointError(f"nonfinite model parameters in task {task.task_id}")
-        row = {
-            "task": task.task_id, "online_accuracy": accuracy,
-            "seconds": perf_counter() - started,
-        }
-        if minimum is not None:
-            row["retention_min"] = minimum.tolist()
-            if boundary:
-                batch_ids, values = zip(*boundary, strict=True)
-                row["retention_boundary"] = {
-                    "batch": list(batch_ids), "values": torch.stack(values).tolist(),
-                }
-        payload["tasks"].append(row)
-        payload["mean_online_accuracy"] = sum(row["online_accuracy"] for row in tasks) / len(tasks)
-        payload["cumulative_error"] = payload.get("cumulative_error", 0) + metric.cumulative_error()
-        if len(payload["tasks"]) == len(stream):
-            payload["status"] = "complete"
-        if args.checkpoint is not None:
-            temporary = args.checkpoint.with_name(args.checkpoint.name + ".tmp")
-            torch.save({
-                "model": model.state_dict(), "payload": payload,
-                "retention_rng": soft.generator.get_state() if soft is not None else None,
-            }, temporary)
-            temporary.replace(args.checkpoint)
-        write_json(args.output, payload)
-        if task.task_id == 0 or (task.task_id + 1) % 10 == 0 or payload["status"] == "complete":
-            print(f"{task.task_id + 1}/{len(stream)} accuracy={accuracy:.4f} "
-                  f"elapsed={row['seconds']:.1f}s", flush=True)
+def save(output: Path, checkpoint: Path, run: dict, rows: list, method, done: bool) -> None:
+    """Save the results, and the state needed to resume unless the run is done."""
+    accuracies = [row["online_accuracy"] for row in rows]
+    results = {
+        **run,
+        "status": "complete" if done else "in_progress",
+        "mean_online_accuracy": sum(accuracies) / len(rows),
+        "cumulative_error": run["steps_per_task"] * sum(1 - a for a in accuracies),
+        "tasks": rows,
+    }
+    # Write to a temporary file first: an interruption cannot leave a truncated file.
+    temporary = output.with_suffix(".tmp")
+    if not done:
+        state = {"run": run, "rows": rows, "model": method.model.state_dict()}
+        if isinstance(method, SoftReset):
+            state["generator"] = method.generator.get_state()
+        torch.save(state, temporary)
+        temporary.replace(checkpoint)
+    temporary.write_text(json.dumps(results, indent=1) + "\n")
+    temporary.replace(output)
+    if done:
+        checkpoint.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
-    run(parse_args())
+    main()
