@@ -50,6 +50,32 @@ class HardReset(OnlineSGD):
         self.model.load_state_dict(self.initial)
 
 
+class L2Init(OnlineSGD):
+    """Online SGD with the penalty ``l2_lambda * ||theta - theta_0||^2`` in the loss.
+
+    It always pulls the parameters towards their initial values ``theta_0``, with the same
+    strength at each step.
+    """
+
+    def __init__(self, model: nn.Module, *, lr: float, l2_lambda: float) -> None:
+        super().__init__(model, lr=lr)
+        if not (math.isfinite(l2_lambda) and l2_lambda >= 0):
+            raise ValueError("l2_lambda must be finite and nonnegative")
+        self.l2_lambda = l2_lambda
+        self.initial = [p.detach().clone() for p in model.parameters()]
+
+    def step(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        logits = self.model(x)
+        penalty = sum(
+            (p - p0).square().sum()
+            for p, p0 in zip(self.model.parameters(), self.initial, strict=True)
+        )
+        self.optimizer.zero_grad()
+        (cross_entropy(logits, y) + self.l2_lambda * penalty).backward()
+        self.optimizer.step()
+        return logits.detach()
+
+
 class SoftReset:
     """Soft Reset with one update of the retention (Algorithm 1 with K = 1).
 
@@ -127,7 +153,7 @@ class SoftReset:
                 p.sub_(rate * grad)
 
 
-METHODS = ("sgd", "hard-reset", "soft-reset")
+METHODS = ("sgd", "hard-reset", "l2-init", "soft-reset")
 
 
 def build_method(
@@ -139,12 +165,16 @@ def build_method(
     s: float = 0.6,
     retention_lr: float = 0.1,
     p: float = 0.1,
-) -> OnlineSGD | HardReset | SoftReset:
+    l2_lambda: float = 1e-3,
+) -> OnlineSGD | HardReset | L2Init | SoftReset:
     """Build a method that trains ``model`` in place, with the ``optim`` section of a config.
 
     ``seed``, ``s``, ``retention_lr`` and ``p`` are only used by Soft Reset. Its prior standard
     deviation is ``p / sqrt(N)``, with ``N`` the width of the hidden layers (App. D.1, p = 0.1).
     The defaults of ``s`` and ``retention_lr`` are in the ranges of the paper, not tuned.
+
+    ``l2_lambda`` is only used by L2 Init. Its default is the best value of the paper on
+    random-label MNIST (Fig. 11), the only benchmark for which it gives one.
     """
     if name not in METHODS:
         raise ValueError(f"unknown method {name!r}, expected one of {METHODS}")
@@ -156,6 +186,8 @@ def build_method(
         return OnlineSGD(model, lr=lr)
     if name == "hard-reset":
         return HardReset(model, lr=lr)
+    if name == "l2-init":
+        return L2Init(model, lr=lr, l2_lambda=l2_lambda)
     if cfg["model"]["type"] != "mlp":
         raise NotImplementedError("the prior of Soft Reset is only defined for the MLP")
     prior_std = p / cfg["model"]["hidden_sizes"][0] ** 0.5

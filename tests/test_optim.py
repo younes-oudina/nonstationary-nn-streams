@@ -91,6 +91,35 @@ def test_only_hard_reset_uses_the_task_boundaries(setup):
             assert same == (name == "hard-reset")
 
 
+# --- L2 Init ---
+
+
+def test_l2_init_pulls_towards_the_initial_parameters(setup):
+    cfg, model, x, y = setup
+    initial = [p.detach().clone() for p in model.parameters()]
+    reference = copy.deepcopy(model)
+    method = build_method("l2-init", cfg, model, l2_lambda=0.5)
+    for _ in range(3):  # the penalty is zero at the first step
+        grads = torch.autograd.grad(cross_entropy(reference(x), y), list(reference.parameters()))
+        with torch.no_grad():
+            for p, p0, grad in zip(reference.parameters(), initial, grads, strict=True):
+                p -= method.optimizer.defaults["lr"] * (grad + 2 * 0.5 * (p - p0))
+        method.step(x, y)
+    for p, q in zip(model.parameters(), reference.parameters(), strict=True):
+        torch.testing.assert_close(p, q)
+
+
+def test_l2_init_without_penalty_is_online_sgd(setup):
+    cfg, model, x, y = setup
+    reference = copy.deepcopy(model)
+    l2, sgd = build_method("l2-init", cfg, model, l2_lambda=0), build_method("sgd", cfg, reference)
+    for _ in range(3):
+        l2.step(x, y)
+        sgd.step(x, y)
+    for p, q in zip(model.parameters(), reference.parameters(), strict=True):
+        assert torch.equal(p, q)
+
+
 # --- Soft Reset ---
 
 
