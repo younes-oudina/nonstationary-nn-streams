@@ -134,6 +134,7 @@ for task in stream:
 |---|---|---|
 | Online SGD | `sgd` | no |
 | Hard Reset | `hard-reset` | yes |
+| L2 Init | `l2-init` | no |
 | Soft Reset (MLP only for now) | `soft-reset` | no |
 
 To add a method, write a class with `start_task` and `step` in `src/softresets/optim.py`.
@@ -168,9 +169,9 @@ Edit the YAML file in `configs/`. Comments give the source of each value (paper 
 The results on permuted MNIST and random-label MNIST are in [report/phase1-reproduction.md](report/phase1-reproduction.md).
 
 - [x] Plasticity task streams (MNIST / CIFAR-10)
-- [x] Online SGD, Hard Reset and Soft Reset
-- [ ] L2 Init and Shrink & Perturb
-- [x] Permuted MNIST of Fig. 2, with these three methods
+- [x] Online SGD, Hard Reset, L2 Init and Soft Reset
+- [ ] Shrink & Perturb
+- [x] Permuted MNIST of Fig. 2, with Online SGD, Hard Reset and Soft Reset
 - [ ] Random-label MNIST of Fig. 2: see the TODO below
 - [ ] Random-label CIFAR-10 of Fig. 2
 - [ ] Limitations and extensions
@@ -184,9 +185,37 @@ Goal: the same results as Fig. 2 of the paper, over 200 tasks and 3 seeds. The w
 |---|---:|
 | Online SGD | ≈ 10 % |
 | Hard Reset | ≈ 44 % |
+| L2 Init | ≈ 47 % |
 | Soft Reset | ≈ 60 % |
 
 Soft Reset must be above Hard Reset. Starting point: 70 epochs per task (already in the config) and `--init lecun`, which gives 54 % from scratch. The first runs used 400 epochs, so they are not comparable: see the [report](report/phase1-reproduction.md).
+
+1. The four methods (12 runs):
+
+```bash
+git switch main && git pull
+for seed in 0 1 2; do
+  for method in sgd hard-reset l2-init soft-reset; do
+    python scripts/run_phase1.py random_label_mnist $method --init lecun --seed $seed --device cuda
+  done
+done
+```
+
+2. Two other settings of Soft Reset (6 runs), because the default one was still below Hard Reset in a short trial (5 tasks, 1 seed):
+
+```bash
+D=results/random_label_mnist-lecun
+for seed in 0 1 2; do
+  python scripts/run_phase1.py random_label_mnist soft-reset --init lecun --seed $seed --device cuda --retention-lr 0.01 --output $D-eta0.01/soft-reset-$seed.json
+  python scripts/run_phase1.py random_label_mnist soft-reset --init lecun --seed $seed --device cuda --p 0.05 --output $D-p0.05/soft-reset-$seed.json
+done
+```
+
+3. Copy the complete runs to the folder followed by git:
+
+```bash
+cp -r results/random_label_mnist-lecun* results/phase1/
+```
 
 ## Authors
 
