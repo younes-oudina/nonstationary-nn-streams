@@ -43,7 +43,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--l2-lambda", type=float, default=1e-3, help="L2 Init only")
     parser.add_argument(
-        "--output", type=Path, help="default: results/<benchmark>-<init>/<method>-<seed>.json"
+        "--output", type=Path,
+        help="default: results/phase1/<benchmark>-<init>/<method>-<seed>.json",
     )
     return parser.parse_args()
 
@@ -106,8 +107,8 @@ def main() -> None:
             "prox_lambda": method.prox_lambda,
         }
 
-    folder = f"{args.benchmark}-{cfg['model']['init']}"
-    output = args.output or REPO_ROOT / "results" / folder / f"{args.method}-{args.seed}.json"
+    folder = REPO_ROOT / "results" / "phase1" / f"{args.benchmark}-{cfg['model']['init']}"
+    output = args.output or folder / f"{args.method}-{args.seed}.json"
     checkpoint = output.with_suffix(".ckpt")
     rows = []
     if checkpoint.exists():

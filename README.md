@@ -157,7 +157,7 @@ The same loop is ready to use in `notebooks/02-plasticity-experiments.ipynb`. Fo
 python scripts/run_phase1.py random_label_mnist soft-reset --init lecun --seed 0 --device cuda
 ```
 
-`--init` is `pytorch_default` (default) or `lecun`. The script writes to `results/<benchmark>-<init>/`, which is ignored by git. Copy the runs to keep into `results/phase1/`.
+`--init` is `pytorch_default` (default) or `lecun`. The script writes to `results/phase1/<benchmark>-<init>/`, which is followed by git. For a short trial, choose another file with `--output`, for instance `results/trial/sgd-0.json`: the other folders of `results/` are ignored by git.
 
 ### 4. Change a parameter
 
@@ -205,7 +205,7 @@ done
 2. Two other settings of Soft Reset (6 runs), because the default one was still below Hard Reset in a short trial (5 tasks, 1 seed):
 
 ```bash
-D=results/random_label_mnist-lecun
+D=results/phase1/random_label_mnist-lecun
 for seed in 0 1 2; do
   python scripts/run_phase1.py random_label_mnist soft-reset --init lecun --seed $seed --device cuda --retention-lr 0.01 --output $D-eta0.01/soft-reset-$seed.json
   python scripts/run_phase1.py random_label_mnist soft-reset --init lecun --seed $seed --device cuda --p 0.05 --output $D-p0.05/soft-reset-$seed.json
@@ -220,10 +220,12 @@ for seed in 0 1 2; do
 done
 ```
 
-4. Copy the complete runs to the folder followed by git:
+4. The runs are saved in `results/phase1/`. Push them at the end:
 
 ```bash
-cp -r results/random_label_mnist-lecun* results/phase1/
+git add results/phase1
+git commit -m "Add random-label MNIST results"
+git pull --rebase && git push
 ```
 
 ## Authors
