@@ -136,6 +136,7 @@ for task in stream:
 | Hard Reset | `hard-reset` | yes |
 | L2 Init | `l2-init` | no |
 | Soft Reset (MLP only for now) | `soft-reset` | no |
+| Soft Reset Proximal (MLP only for now) | `soft-reset-proximal` | no |
 
 To add a method, write a class with `start_task` and `step` in `src/softresets/optim.py`.
 
@@ -169,7 +170,7 @@ Edit the YAML file in `configs/`. Comments give the source of each value (paper 
 The results on permuted MNIST and random-label MNIST are in [report/phase1-reproduction.md](report/phase1-reproduction.md).
 
 - [x] Plasticity task streams (MNIST / CIFAR-10)
-- [x] Online SGD, Hard Reset, L2 Init and Soft Reset
+- [x] Online SGD, Hard Reset, L2 Init, Soft Reset and Soft Reset Proximal
 - [ ] Shrink & Perturb
 - [x] Permuted MNIST of Fig. 2, with Online SGD, Hard Reset and Soft Reset
 - [ ] Random-label MNIST of Fig. 2: see the TODO below
@@ -211,7 +212,15 @@ for seed in 0 1 2; do
 done
 ```
 
-3. Copy the complete runs to the folder followed by git:
+3. Separate run, after the others: Soft Reset Proximal (3 runs). It takes 10 steps on $\gamma$ and 10 on the parameters at each batch, so it is about 7 times slower than Soft Reset: probably 10 to 20 hours per run on a GPU. An interrupted run resumes with the same command. Paper: ≈ 78 % (Fig. 3).
+
+```bash
+for seed in 0 1 2; do
+  python scripts/run_phase1.py random_label_mnist soft-reset-proximal --init lecun --seed $seed --device cuda
+done
+```
+
+4. Copy the complete runs to the folder followed by git:
 
 ```bash
 cp -r results/random_label_mnist-lecun* results/phase1/
