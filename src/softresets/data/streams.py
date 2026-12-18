@@ -25,6 +25,13 @@ def _generator(seed: int, task_id: int, purpose: int) -> torch.Generator:
     return torch.Generator().manual_seed(int(state[0]))
 
 
+def _batches_per_epoch(n: int, size: int, drop_last: bool) -> int:
+    full, remainder = divmod(n, size)
+    if drop_last and not full:
+        raise ValueError("drop_last would leave no training batches")
+    return full if drop_last else full + int(remainder != 0)
+
+
 @dataclass
 class Task:
     """One task of the stream: a fixed dataset seen for ``epochs`` epochs in batches.
@@ -42,20 +49,22 @@ class Task:
     permutation: torch.Tensor | None = None
     crop_size: int | None = None
     flatten: bool = False
+    drop_last: bool = False
 
     @property
     def num_steps(self) -> int:
         """Number of gradient steps (batches) in the task."""
-        return self.epochs * -(-len(self.x) // self.batch_size)
+        return self.epochs * _batches_per_epoch(len(self.x), self.batch_size, self.drop_last)
 
     def batches(self) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
         """Yield ``(x, y)`` batches; data is reshuffled at each epoch."""
         g = _generator(self.seed, self.task_id, _SHUFFLE)
         g_crop = _generator(self.seed, self.task_id, _CROP)
         n = len(self.x)
+        stop = n - n % self.batch_size if self.drop_last else n
         for _ in range(self.epochs):
             order = torch.randperm(n, generator=g).to(self.x.device)
-            for start in range(0, n, self.batch_size):
+            for start in range(0, stop, self.batch_size):
                 idx = order[start : start + self.batch_size]
                 xb = self.x[idx]
                 if self.crop_size is not None:
@@ -256,6 +265,7 @@ class RandomLabelStream:
         crop_mode: ``"fixed"`` draws the crop of each image once, for the whole stream;
             ``"redraw"`` draws a new crop each time the image is seen.
         flatten: whether batches are flattened to ``(B, D)``.
+        drop_last: omit the incomplete batch after each independent shuffle.
     """
 
     def __init__(
@@ -272,6 +282,7 @@ class RandomLabelStream:
         crop_size: int | None = None,
         crop_mode: str = "fixed",
         flatten: bool = True,
+        drop_last: bool = False,
     ) -> None:
         if x.ndim != 4:
             raise ValueError(f"x must have shape (N, C, H, W), got {tuple(x.shape)}")
@@ -289,6 +300,9 @@ class RandomLabelStream:
             raise ValueError(f"crop_size {crop_size} is invalid for images {tuple(x.shape[2:])}")
         self.x, self.y = x, y
         self.num_tasks = num_tasks
+        if drop_last and len(x) < batch_size:
+            raise ValueError("drop_last would leave no training batches")
+        self.drop_last = drop_last
         self.batch_size = batch_size
         self.epochs_per_task = epochs_per_task
         self.seed = seed
@@ -332,11 +346,13 @@ class RandomLabelStream:
             crop_size=stream_cfg["crop_size"],
             crop_mode=stream_cfg.get("crop_mode", "fixed"),
             flatten=stream_cfg["flatten"],
+            drop_last=stream_cfg.get("drop_last", False),
         )
 
     @property
     def steps_per_task(self) -> int:
-        return self.epochs_per_task * -(-len(self.x) // self.batch_size)
+        batches = _batches_per_epoch(len(self.x), self.batch_size, self.drop_last)
+        return self.epochs_per_task * batches
 
     def labels(self, task_id: int) -> torch.Tensor:
         """Labels of task ``task_id``, on the same device as ``y``."""
@@ -364,6 +380,7 @@ class RandomLabelStream:
             seed=self.seed,
             crop_size=self.crop_size if self.crop_mode == "redraw" else None,
             flatten=self.flatten,
+            drop_last=self.drop_last,
         )
 
     def __iter__(self) -> Iterator[Task]:

@@ -89,13 +89,14 @@ class SoftReset:
         retention_lr: learning rate of ``gamma``.
         s: ratio between the posterior and the prior standard deviations.
         prior_std: prior standard deviation around the initial parameters.
+        lecun_scale: if given, use scaled LeCun draws instead of fixed prior_std.
         seed: seed of the prior samples.
         gamma_steps: gradient steps on ``gamma`` at each batch (K_gamma).
     """
 
     def __init__(
         self, model: nn.Module, *, lr: float, retention_lr: float, s: float,
-        prior_std: float, seed: int, gamma_steps: int = 1,
+        prior_std: float, seed: int, gamma_steps: int = 1, lecun_scale: float | None = None,
     ) -> None:
         if not (math.isfinite(lr) and lr > 0):
             raise ValueError("lr must be finite and positive")
@@ -114,6 +115,16 @@ class SoftReset:
         self.generator = torch.Generator(device=first.device).manual_seed(seed)
         self.noise = first.new_empty(sum(p.numel() for p in self.params.values()))
         self.noise_chunks = self.noise.split([p.numel() for p in self.params.values()])
+        self.lecun_std = None
+        if lecun_scale is not None:
+            if not math.isfinite(lecun_scale) or lecun_scale < 0:
+                raise ValueError("lecun_scale must be finite and nonnegative")
+            # One scale per element lets a single draw cover the entire MLP.
+            self.lecun_std = torch.cat([
+                first.new_full((p.numel(),), lecun_scale / math.sqrt(p.shape[1]))
+                if p.ndim == 2 else first.new_zeros(p.numel())
+                for p in self.params.values()
+            ])
         self.retention = first.new_ones(len(self.params))  # gamma of the last step
 
     def start_task(self) -> None:
@@ -126,11 +137,21 @@ class SoftReset:
         self.update(x, y, self.retention)
         return logits
 
+    def sample_prior_noise(self) -> None:
+        """Fill the reusable buffer using the checkpointed generator."""
+        if self.lecun_std is None:
+            self.noise.normal_(std=self.prior_std, generator=self.generator)
+            return
+        # Inverse CDF of N(0,1) truncated at ±2, corrected as in models.lecun_init_.
+        bound = math.erf(math.sqrt(2))
+        self.noise.uniform_(-bound, bound, generator=self.generator)
+        self.noise.erfinv_().mul_(math.sqrt(2) / 0.87962566103423978).mul_(self.lecun_std)
+
     def estimate_retention(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         """Take projected gradient steps from unit retention, with one prior draw per step."""
         gamma = self.noise.new_ones(len(self.params))
         for _ in range(self.gamma_steps):
-            self.noise.normal_(std=self.prior_std, generator=self.generator)
+            self.sample_prior_noise()
             gamma.requires_grad_(True)
             scale = (1 + gamma.square() * (self.s**2 - 1)).sqrt()
             sampled = {
@@ -143,6 +164,7 @@ class SoftReset:
             }
             loss = cross_entropy(functional_call(self.model, sampled, (x,)), y)
             (grad,) = torch.autograd.grad(loss, gamma)
+            self.last_retention_grad = grad.detach()  # before projection, final inner step
             gamma = (gamma.detach() - self.retention_lr * grad).clamp_(0, 1)
         return gamma
 
@@ -216,6 +238,7 @@ def build_method(
     s: float = 0.6,
     retention_lr: float | None = None,
     p: float = 0.1,
+    prior_sampler: str = "gaussian",
     prox_lambda: float = 0.01,
     l2_lambda: float = 1e-3,
 ) -> OnlineSGD | HardReset | L2Init | SoftReset:
@@ -223,6 +246,7 @@ def build_method(
 
     ``seed``, ``s``, ``retention_lr`` and ``p`` are used by the two Soft Resets. The prior standard
     deviation is ``p / sqrt(N)``, with ``N`` the width of the hidden layers (App. D.1, p = 0.1).
+    With prior_sampler="lecun", use p times a fresh LeCun draw with zero biases.
     By default, ``retention_lr`` is the best value of the paper on random-label MNIST: 0.1 for
     Soft Reset (Fig. 10) and 1e-4 for the proximal one (Fig. 13), which takes 10 steps on
     ``gamma`` and 10 on the parameters (App. E).
@@ -233,6 +257,10 @@ def build_method(
     ``l2_lambda`` is only used by L2 Init. Its default is the best value of the paper on
     random-label MNIST (Fig. 11), the only benchmark for which it gives one.
     """
+    if prior_sampler not in ("gaussian", "lecun"):
+        raise ValueError(f"unknown prior sampler: {prior_sampler}")
+    if prior_sampler == "lecun" and name not in ("soft-reset", "soft-reset-proximal"):
+        raise ValueError("LeCun prior sampling requires a Soft Reset method")
     if name not in METHODS:
         raise ValueError(f"unknown method {name!r}, expected one of {METHODS}")
     cfg = read_config(config)
@@ -253,6 +281,8 @@ def build_method(
     kwargs = {
         "lr": lr, "retention_lr": retention_lr, "s": s, "prior_std": prior_std, "seed": seed
     }
+    if prior_sampler == "lecun":
+        kwargs["lecun_scale"] = p
     if name == "soft-reset":
         return SoftReset(model, **kwargs)
     return SoftResetProximal(

@@ -33,8 +33,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--tasks", type=int, help="number of tasks, for a short run")
     parser.add_argument("--epochs", type=int, help="epochs per task, instead of the config")
+    parser.add_argument(
+        "--drop-last", action="store_true",
+        help="random labels only: omit each epoch's partial batch after reshuffling",
+    )
     parser.add_argument("--init", choices=INITS, help="initialisation, instead of the config")
     parser.add_argument("--lr", type=float, help="learning rate, instead of the config")
+    parser.add_argument("--prior-sampler", choices=("gaussian", "lecun"), default="gaussian",
+                        help="noise for estimating retention, independent of --init")
     parser.add_argument("--s", type=float, default=0.6, help="Soft Resets only")
     parser.add_argument("--retention-lr", type=float, help="Soft Resets only")
     parser.add_argument("--p", type=float, default=0.1, help="Soft Resets only")
@@ -73,6 +79,10 @@ def run_task(task, method) -> dict:
 def main() -> None:
     args = parse_args()
     cfg = load_config(REPO_ROOT / "configs" / f"{args.benchmark}.yaml")
+    if args.drop_last:
+        if cfg["stream"]["type"] != "random_label":
+            raise SystemExit("--drop-last is supported only for random-label benchmarks")
+        cfg["stream"]["drop_last"] = True
     if args.tasks is not None:
         cfg["stream"]["num_tasks"] = args.tasks
     if args.epochs is not None:
@@ -87,7 +97,7 @@ def main() -> None:
     model = build_model(cfg, args.seed, args.device)
     method = build_method(
         args.method, cfg, model, args.seed,
-        s=args.s, retention_lr=args.retention_lr, p=args.p,
+        s=args.s, retention_lr=args.retention_lr, p=args.p, prior_sampler=args.prior_sampler,
         prox_lambda=args.prox_lambda, l2_lambda=args.l2_lambda,
     )
     run = {
@@ -101,6 +111,10 @@ def main() -> None:
             "s": method.s, "retention_lr": method.retention_lr, "prior_std": method.prior_std,
             "parameter_names": list(method.params),
         }
+        # Preserve default metadata for existing Gaussian checkpoints.
+        if args.prior_sampler == "lecun":
+            del run["soft_reset"]["prior_std"]
+            run["soft_reset"].update(prior_sampler="lecun", p=args.p)
     if isinstance(method, SoftResetProximal):
         run["soft_reset"] |= {
             "gamma_steps": method.gamma_steps, "theta_steps": method.theta_steps,
@@ -108,6 +122,10 @@ def main() -> None:
         }
 
     folder = REPO_ROOT / "results" / "phase1" / f"{args.benchmark}-{cfg['model']['init']}"
+    if args.prior_sampler == "lecun":
+        folder = folder.with_name(folder.name + "-prior-lecun")
+    if cfg["stream"].get("drop_last", False):
+        folder = folder.with_name(folder.name + "-drop-last")
     output = args.output or folder / f"{args.method}-{args.seed}.json"
     checkpoint = output.with_suffix(".ckpt")
     rows = []
