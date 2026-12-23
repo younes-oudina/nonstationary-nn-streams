@@ -266,3 +266,9 @@ def test_soft_reset_proximal_settings_of_the_paper(setup):
     method = build_method("soft-reset-proximal", cfg, model)
     assert (method.gamma_steps, method.theta_steps, method.retention_lr) == (10, 10, 1e-4)
     assert build_method("soft-reset", cfg, model).gamma_steps == 1
+
+
+def test_gamma_steps_can_be_changed(setup):
+    cfg, model, _, _ = setup
+    assert build_method("soft-reset", cfg, model, gamma_steps=5).gamma_steps == 5
+    assert build_method("soft-reset-proximal", cfg, model, gamma_steps=3).gamma_steps == 3

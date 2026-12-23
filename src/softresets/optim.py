@@ -227,6 +227,8 @@ class SoftResetProximal(SoftReset):
 
 
 METHODS = ("sgd", "hard-reset", "l2-init", "soft-reset", "soft-reset-proximal")
+# K_gamma of the paper: one step for "Soft Reset" in the figures, 10 for the proximal one (App. E)
+GAMMA_STEPS = {"soft-reset": 1, "soft-reset-proximal": 10}
 
 
 def build_method(
@@ -239,6 +241,7 @@ def build_method(
     retention_lr: float | None = None,
     p: float = 0.1,
     prior_sampler: str = "gaussian",
+    gamma_steps: int | None = None,
     prox_lambda: float = 0.01,
     l2_lambda: float = 1e-3,
 ) -> OnlineSGD | HardReset | L2Init | SoftReset:
@@ -250,6 +253,9 @@ def build_method(
     By default, ``retention_lr`` is the best value of the paper on random-label MNIST: 0.1 for
     Soft Reset (Fig. 10) and 1e-4 for the proximal one (Fig. 13), which takes 10 steps on
     ``gamma`` and 10 on the parameters (App. E).
+
+    ``gamma_steps`` is K_gamma, the number of gradient steps on ``gamma`` at each batch, for the
+    two Soft Resets. By default, 1 for Soft Reset and 10 for the proximal one (``GAMMA_STEPS``).
 
     ``prox_lambda`` is only used by Soft Reset Proximal. The paper selects it among 1, 0.1 and
     0.01 but does not give the best value: 0.01 is assumed.
@@ -279,12 +285,11 @@ def build_method(
     if retention_lr is None:
         retention_lr = 0.1 if name == "soft-reset" else 1e-4
     kwargs = {
-        "lr": lr, "retention_lr": retention_lr, "s": s, "prior_std": prior_std, "seed": seed
+        "lr": lr, "retention_lr": retention_lr, "s": s, "prior_std": prior_std, "seed": seed,
+        "gamma_steps": GAMMA_STEPS[name] if gamma_steps is None else gamma_steps,
     }
     if prior_sampler == "lecun":
         kwargs["lecun_scale"] = p
     if name == "soft-reset":
         return SoftReset(model, **kwargs)
-    return SoftResetProximal(
-        model, gamma_steps=10, theta_steps=10, prox_lambda=prox_lambda, **kwargs
-    )
+    return SoftResetProximal(model, theta_steps=10, prox_lambda=prox_lambda, **kwargs)

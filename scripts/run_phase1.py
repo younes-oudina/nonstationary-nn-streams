@@ -19,7 +19,14 @@ from softresets.config import REPO_ROOT, load_config
 from softresets.data import build_stream
 from softresets.metrics import OnlineAccuracy
 from softresets.models import INITS, build_model
-from softresets.optim import METHODS, L2Init, SoftReset, SoftResetProximal, build_method
+from softresets.optim import (
+    GAMMA_STEPS,
+    METHODS,
+    L2Init,
+    SoftReset,
+    SoftResetProximal,
+    build_method,
+)
 
 BENCHMARKS = ("permuted_mnist", "random_label_mnist", "random_label_cifar10")
 SWITCH_BATCHES = 32  # the retention is saved for the first batches of each task
@@ -44,6 +51,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--s", type=float, default=0.6, help="Soft Resets only")
     parser.add_argument("--retention-lr", type=float, help="Soft Resets only")
     parser.add_argument("--p", type=float, default=0.1, help="Soft Resets only")
+    parser.add_argument(
+        "--gamma-steps", type=int,
+        help="Soft Resets only: steps on gamma per batch (K_gamma), default 1, or 10 for Proximal",
+    )
     parser.add_argument(
         "--prox-lambda", type=float, default=0.01, help="Soft Reset Proximal only"
     )
@@ -98,6 +109,7 @@ def main() -> None:
     method = build_method(
         args.method, cfg, model, args.seed,
         s=args.s, retention_lr=args.retention_lr, p=args.p, prior_sampler=args.prior_sampler,
+        gamma_steps=args.gamma_steps,
         prox_lambda=args.prox_lambda, l2_lambda=args.l2_lambda,
     )
     run = {
@@ -115,6 +127,12 @@ def main() -> None:
         if args.prior_sampler == "lecun":
             del run["soft_reset"]["prior_std"]
             run["soft_reset"].update(prior_sampler="lecun", p=args.p)
+    # Only a non-default K_gamma is saved, so that the existing checkpoints can still resume.
+    custom_gamma_steps = (
+        isinstance(method, SoftReset) and method.gamma_steps != GAMMA_STEPS[args.method]
+    )
+    if custom_gamma_steps:
+        run["soft_reset"]["gamma_steps"] = method.gamma_steps
     if isinstance(method, SoftResetProximal):
         run["soft_reset"] |= {
             "gamma_steps": method.gamma_steps, "theta_steps": method.theta_steps,
@@ -126,6 +144,8 @@ def main() -> None:
         folder = folder.with_name(folder.name + "-prior-lecun")
     if cfg["stream"].get("drop_last", False):
         folder = folder.with_name(folder.name + "-drop-last")
+    if custom_gamma_steps:
+        folder = folder.with_name(folder.name + f"-gamma-steps{method.gamma_steps}")
     output = args.output or folder / f"{args.method}-{args.seed}.json"
     checkpoint = output.with_suffix(".ckpt")
     rows = []
