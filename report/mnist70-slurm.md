@@ -1,7 +1,84 @@
 # Random-label MNIST · 70-epoch replication
 
-**200-task finding.** Five retention updates at ηγ = 0.003 reached 64.89%
-versus 53.90% for Hard Reset. See the [complete sweeps and curves](#retention-step-sweeps-and-200-task-confirmation).
+**200-task finding.** One retention update at ηγ = 0.015 achieved 67.82% mean
+online accuracy, compared with 64.89% for five updates at 0.003 and 53.90%
+for Hard Reset. [See the Figure 2 comparison](#single-step-confirmation).
+
+## Single-step confirmation
+
+![Online accuracy for one and five retention updates versus matched Hard Reset](../results/figures/phase1/gamma1-comparison.png)
+
+[Vector figure](../results/figures/phase1/gamma1-comparison.pdf) · [Figure 2, center panel, page 8](https://proceedings.neurips.cc/paper_files/paper/2024/file/978cc34c539fd26f0e8afb7e3905f34a-Paper-Conference.pdf#page=8)
+
+Each line averages the unsmoothed per-task online accuracy of seeds 0–2.
+Bands show ±1 sample SD across seeds. Dashed lines are approximate visual
+readings of the paper's typical levels, not digitized observations.
+The original panel places Soft Reset around 60% and Hard Reset around 46%.
+We recover the ordering and a similar gap (+13.92 percentage points), but
+both absolute levels are higher. Our one-step trajectory also rises over
+the first few dozen tasks, whereas the paper's Soft Reset stays near 60%.
+This is a qualitative replication of the random-label MNIST comparison.
+
+### Matched 200-task results
+
+Values are percentages. SD describes variation across the three seed means.
+Δ is the mean paired difference from Hard Reset in percentage points.
+
+<!-- long1 -->
+| Setting | Seed 0 | Seed 1 | Seed 2 | Mean ± SD | 1–100 | 101–200 | Δ vs Hard |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Hard Reset | 54.47 | 53.90 | 53.33 | 53.90 ± 0.57 | 53.96 | 53.84 | +0.00 |
+| K=1 · ηγ=0.015 | 70.00 | 66.61 | 66.85 | 67.82 ± 1.89 | 66.49 | 69.14 | +13.92 |
+| K=1 · ηγ=0.014 | 66.23 | 64.66 | 65.68 | 65.52 ± 0.79 | 63.81 | 67.23 | +11.62 |
+| K=5 · ηγ=0.003 | 68.28 | 66.35 | 60.05 | 64.89 ± 4.31 | 61.19 | 68.59 | +10.99 |
+| K=5 · ηγ=0.005 | 51.92 | 53.00 | 54.80 | 53.24 ± 1.45 | 54.20 | 52.28 | -0.66 |
+<!-- /long1 -->
+
+At 0.015, one update beat Hard Reset on 196, 182 and 188 of 200 tasks
+for seeds 0, 1 and 2. Excluding the 20 tasks used for screening, the
+respective margins were +16.59, +13.51 and +14.52 points. The last 50
+tasks averaged 69.26% against 53.90%. At 0.014 the corresponding last-50
+mean was 68.14%, with 191, 174 and 192 wins across the full streams.
+
+One update at 0.015 exceeded five at 0.003 by 2.93 points on average.
+Their nominal products K × ηγ coincide, but repeated gradient evaluations
+can change the update. These runs do not establish equivalence or isolate
+the effect of K. We reused the screening seeds, so the longer runs test
+persistence on those streams. Independent-seed validation remains open.
+
+### Single-step screening over 20 tasks
+
+The first column gives ηγ. The reference is the first 20 tasks of the
+matched 200-task Hard Reset runs. All runs used fixed 24×24 crops, 70
+epochs per task, LeCun initialization, p = 0.1, s = 0.6 and SGD rate 0.1.
+
+<!-- short1 -->
+| Setting | Seed 0 | Seed 1 | Seed 2 | Mean ± SD | 1–10 | 11–20 | Δ vs Hard |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0.010 | 49.82 | 48.66 | 53.75 | 50.74 ± 2.67 | 62.67 | 38.82 | -3.34 |
+| 0.012 | 56.34 | 58.49 | 55.18 | 56.67 ± 1.68 | 61.71 | 51.63 | +2.59 |
+| 0.014 | 58.47 | 57.15 | 57.74 | 57.79 ± 0.66 | 59.81 | 55.76 | +3.70 |
+| 0.015 | 60.35 | 59.63 | 56.62 | 58.87 ± 1.98 | 60.12 | 57.62 | +4.78 |
+| 0.016 | 58.16 | 58.10 | 56.38 | 57.55 ± 1.01 | 59.69 | 55.40 | +3.46 |
+| 0.018 | 57.09 | 56.00 | 55.16 | 56.08 ± 0.97 | 58.16 | 54.00 | +2.00 |
+| 0.020 | 55.61 | 56.33 | 56.38 | 56.11 ± 0.43 | 58.14 | 54.07 | +2.02 |
+| 0.022 | 56.70 | 58.46 | 56.65 | 57.27 ± 1.03 | 58.49 | 56.05 | +3.19 |
+| 0.025 | 49.56 | 57.49 | 57.92 | 54.99 ± 4.71 | 56.41 | 53.57 | +0.90 |
+| 0.030 | 51.67 | 51.55 | 56.14 | 53.12 ± 2.61 | 54.97 | 51.27 | -0.97 |
+| 0.040 | 52.24 | 52.15 | 50.74 | 51.71 ± 0.84 | 53.93 | 49.49 | -2.38 |
+| 0.050 | 52.05 | 52.08 | 50.76 | 51.63 ± 0.75 | 52.54 | 50.71 | -2.46 |
+<!-- /short1 -->
+
+Slurm array 1186002 ran the [36 screening jobs](../scripts/gamma1fine.slurm)
+([JSON](../results/phase1/gamma/gamma1fine/)). Array 1186691 completed
+the [six confirmation jobs](../scripts/gamma1confirm.slurm)
+([JSON](../results/phase1/gamma/gamma1confirm/)). Copy each output folder
+from `results/diagnostics/` to `results/phase1/gamma/` and run
+`python scripts/plot_gamma1.py` with NumPy and Matplotlib to rebuild this
+figure and both tables. Both scripts explicitly request one step. The
+runner omits gamma_steps when it equals the Soft Reset default of one.
+
+## Initial replication
 
 On 16 December 2026 we submitted Slurm array `1159810` on Télécom Paris from revision
 `3bd638391f25bfa1400452bba24fb59acde0260d`. All 108 tests passed in job `1159807`.
@@ -64,10 +141,9 @@ over seeds 0–2. The ± values give the sample standard deviation of seed means
 
 For the last 50 tasks, Soft Reset minus Hard Reset was −5.98, −4.10 and
 −8.64 percentage points for seeds 0, 1 and 2, respectively (mean −6.24).
-The ordering in [Figure 2](https://arxiv.org/pdf/2411.04034) remains unreproduced.
+The ordering in [Figure 2](https://arxiv.org/pdf/2411.04034) was absent at the initial settings.
 Soft Reset was stable across task blocks, while L2 Init's lead over Hard Reset
-shrank from 9.86 to 1.90 points. The next comparison should vary retention
-learning rate and prior scale separately with these same seeds and data.
+shrank from 9.86 to 1.90 points. The subsequent sweeps revisit the retention learning rate.
 
 ## Soft Reset sensitivity study · Slurm array 1160842
 
@@ -133,7 +209,7 @@ Each task averages pre-update accuracy over 5,530 minibatches.
 | K=5 · ηγ=0.005 | 51.92 | 53.00 | 54.80 | 53.24 ± 1.45 | 54.20 | 52.28 | -0.66 |
 <!-- /confirmation -->
 
-### All 20-task sweep results
+### Five- and ten-step screening results
 
 ![Three-seed means for all retention settings](../results/figures/phase1/gamma-sweep.png)
 
@@ -173,12 +249,7 @@ led after 20 tasks but fell 0.66 points behind over 200. At ten steps,
 
 The five-step variant recovered the direction of the Soft Reset advantage
 in [Figure 2](https://proceedings.neurips.cc/paper_files/paper/2024/file/978cc34c539fd26f0e8afb7e3905f34a-Paper-Conference.pdf#page=8).
-Section 5 defines the original method with one retention update. That
-configuration still trails Hard Reset here. The successful variant uses
-extra computation, and our Hard Reset baseline exceeds the plotted paper
-value. We selected settings on the same three seeds used for the longer
-runs, so the extension tests persistence on those streams. Generalization
-to new seeds remains open.
+The initial one-step setting trailed Hard Reset. The [single-step confirmation](#single-step-confirmation) above recovers the advantage after tuning ηγ.
 
 The campaigns used revision dec2520, the fixed-crop protocol above, s = 0.6,
 p = 0.1 and SGD rate 0.1. All 48 runs finished. The two 20-task arrays

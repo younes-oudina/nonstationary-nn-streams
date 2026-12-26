@@ -18,7 +18,7 @@ def read(path, seed, n, method, k=None, eta=None):
     assert [t["task"] for t in run["tasks"]] == list(range(n))
     if k:
         opt = run["soft_reset"]
-        assert (opt["gamma_steps"], opt["retention_lr"]) == (k, eta)
+        assert (opt.get("gamma_steps", 1), opt["retention_lr"]) == (k, eta)
         assert opt["prior_std"] == .00625 and opt["s"] == .6
     scores = np.array([t["online_accuracy"] for t in run["tasks"]]) * 100
     assert np.all((0 <= scores) & (scores <= 100))
