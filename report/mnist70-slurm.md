@@ -1,5 +1,7 @@
 # Random-label MNIST · 70-epoch replication
 
+[Single-backward extension and 200-task comparison](oneback20.md) uses seeds 1–3. The original sweep below uses seeds 0–2.
+
 **200-task finding.** One retention update at ηγ = 0.015 achieved 67.82% mean
 online accuracy, compared with 64.89% for five updates at 0.003 and 53.90%
 for Hard Reset. [See the Figure 2 comparison](#single-step-confirmation).
