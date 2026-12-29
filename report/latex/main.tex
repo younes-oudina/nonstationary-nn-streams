@@ -1,0 +1,51 @@
+% Scientific report of the project (at least 5 pages).
+% Build: latexmk -pdf main.tex  (or save in VS Code with the LaTeX Workshop extension)
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}  % \toprule, \midrule, \bottomrule in tables
+\usepackage{xcolor}
+\usepackage{float}  % ruled float for Algorithm 1 (Section 2)
+\floatstyle{ruled}
+\newfloat{algorithm}{tbp}{loa}
+\floatname{algorithm}{Algorithm}
+\usepackage{tikz}  % graphical model of Section 2
+\usetikzlibrary{arrows.meta}
+\usepackage[round]{natbib}  % \citet{key}: Galashov et al. (2024), \citep{key}: (Galashov et al., 2024)
+\usepackage[colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black,
+            urlcolor=blue!50!black]{hyperref}
+
+% Figures are read directly from the results of the repository
+\graphicspath{{../../results/figures/}}
+
+\title{Reproducing \emph{Non-Stationary Learning of Neural Networks\\
+       with Automatic Soft Parameter Reset}}
+\author{Younes Oudina \qquad Adam Chgour\\[2pt]
+        \small M2 Data Science, Institut Polytechnique de Paris}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\input{sections/01-introduction}
+\clearpage
+\input{sections/02-method}
+\input{sections/03-extension}
+\clearpage
+\input{sections/04-setup}
+\input{sections/05-results}
+\input{sections/06-conclusion}
+\input{sections/07-contributions}
+
+\nocite{galashov2024soft}  % the reproduced paper is always in the references
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

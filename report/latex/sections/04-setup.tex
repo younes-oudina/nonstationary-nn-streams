@@ -1,0 +1,89 @@
+\section{Experimental setup}
+\label{sec:setup}
+
+\paragraph{Benchmarks.}
+A benchmark is a single stream of 200 tasks, seen one after the other: the network receives the
+batches of task 1, then, without being told, those of task 2, and so on
+(Figure~\ref{fig:benchmarks}). All the tasks reuse the same 10{,}000 images; only the task changes.
+\begin{itemize}
+  \item \emph{Permuted MNIST}: each task applies a new fixed permutation to the pixels; the ``7''
+    becomes a cloud of dots but keeps its label. It tests adaptation to new inputs while keeping
+    what can be reused.
+  \item \emph{Random-label MNIST}: each task draws new random labels; the ``7'' is labelled 3, then
+    5, then 2. Nothing can be reused: it tests plasticity alone.
+  \item \emph{Random-label CIFAR-10}: the same on colour images and longer tasks. It tests the
+    memorisation of harder data.
+\end{itemize}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.72\linewidth]{report/benchmark-examples.pdf}
+  \caption{One image of each benchmark in the first three tasks of its stream (seed 0). Permuted
+    MNIST changes the pixels and keeps the label; the random-label benchmarks keep the image and
+    change the label. Random-label images are cropped as in Table~\ref{tab:benchmarks}.}
+  \label{fig:benchmarks}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \caption{Benchmarks and networks. All the benchmarks have 200 tasks on 10{,}000 images of the
+    test split$^\dagger$, and the crops are drawn once per image$^\dagger$. The networks are MLPs
+    with four hidden layers of 256 ReLU units and no normalisation (App.~D.1). The epochs of
+    App.~D.1 (400 for MNIST, 70 for CIFAR-10) contradict its Fig.~4, which we follow; we also ran
+    random-label MNIST with 400 epochs and the PyTorch initialisation. $^\dagger$: not stated in
+    the paper.}
+  \label{tab:benchmarks}
+  \begin{tabular}{llll}
+    \toprule
+                     & Permuted MNIST & Random-label MNIST            & Random-label CIFAR-10 \\
+    \midrule
+    Input            & $28 \times 28$ & $24 \times 24$ crop           & $3 \times 28 \times 28$ crop \\
+    MLP              & $784 \to 4 \times 256 \to 10$ & $576 \to 4 \times 256 \to 10$
+                     & $2352 \to 4 \times 256 \to 10$ \\
+    Parameters       & 400{,}906      & 347{,}658                     & 802{,}314 \\
+    \midrule
+    Batch size       & 16             & 128                           & 128 \\
+    Epochs per task  & 1              & 70                            & 400 \\
+    Batches per task & 625            & 5{,}530                       & 31{,}600 \\
+    Initialisation   & PyTorch$^\dagger$ & LeCun$^\dagger$            & PyTorch$^\dagger$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Network and methods.}
+The networks of Table~\ref{tab:benchmarks} are trained by online SGD with $\alpha = 0.1$ for every
+method (App.~D.1). We compare Online SGD; Hard Reset, which sets
+the parameters back to $\theta_0$ at each task boundary and is the only method told the boundaries;
+L2 Init with $\lambda = 10^{-3}$ (Fig.~11 of the paper); and Soft Reset (Algorithm~\ref{alg:soft-reset})
+with one $\gamma_t$ per weight matrix and per bias vector, $K = 1$, $s = 0.6$ and a prior of standard
+deviation $\sigma_0 = 0.1 / \sqrt{256}$ (App.~D.1). For $\eta_\gamma$, we first use 0.1, the best
+value of the paper (Fig.~10), then 0.015, the best of our own sweep on the first 20 tasks, confirmed
+over the 200 tasks.
+
+\paragraph{Metric.}
+The network is evaluated on each batch before it learns from it. With the parameters $\theta_t$,
+the online accuracy of the batch $\mathcal{B}_{t+1}$ is
+\begin{equation}
+  a_{t+1} = \frac{1}{B} \sum_{i=1}^{B} \mathbf{1}\bigl[\hat{y}_{\theta_t}(x_{t+1}^i) = y_{t+1}^i\bigr],
+  \label{eq:online-accuracy}
+\end{equation}
+where $\hat{y}_\theta(x)$ is the class predicted by the network. If task $k$ covers the $n$
+consecutive batches $t \in \mathcal{T}_k$, its accuracy and the mean online accuracy over the
+$N = 200$ tasks are
+\begin{equation}
+  A_k = \frac{1}{n} \sum_{t \in \mathcal{T}_k} a_t,
+  \qquad
+  \bar{A} = \frac{1}{N} \sum_{k=1}^{N} A_k.
+  \label{eq:task-accuracy}
+\end{equation}
+$A_k$ measures how fast the network learns task $k$: in random-label MNIST, each image comes back
+70 times during a task, and $a_t$ rises as the network memorises the labels. A loss of plasticity
+shows as $A_k$ decreasing with $k$, down to the chance level of 10\%. Every value is the mean
+$\pm$ standard deviation over three seeds.
+
+\paragraph{Hardware.}
+Random-label MNIST runs on the GPUs of the Télécom Paris cluster, where a 200-task run of Soft
+Reset takes about two hours on a P100. Permuted MNIST, much shorter, runs on the CPU of an Apple
+laptop.
+
+% TODO: Soft Reset Proximal, and the random-label CIFAR-10 results, once the runs are done.

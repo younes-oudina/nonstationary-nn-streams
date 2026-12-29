@@ -1,0 +1,217 @@
+\section{Soft Resets}
+\label{sec:method}
+
+% Presentation of the paper: the methodology in our own words,
+% with its advantages and its limitations.
+
+\paragraph{Notation.}
+$\mathcal{N}(\theta; \mu, \sigma^2)$ is a Gaussian distribution on $\theta$ with mean $\mu$ and
+variance $\sigma^2$. Unless stated otherwise, every distribution is defined for one parameter of the
+network: $\theta$ stands for one component $\theta^i$ of $\theta \in \mathbb{R}^D$, and the index $i$
+is omitted. The network is initialised from the prior $p_0(\theta) = \mathcal{N}(\theta; \mu_0,
+\sigma_0^2)$, for instance $\mu_0 = 0$ and $\sigma_0^2 = 1/\text{fan-in}$ for the LeCun
+initialisation. The loss of the next batch is its negative log-likelihood,
+$\hat{\mathcal{L}}_{t+1}(\theta) = -\frac{1}{B} \sum_{i=1}^{B} \log p(y_{t+1}^i \mid x_{t+1}^i,
+\theta)$, which is the batch loss of Eq.~\eqref{eq:sgd} when $\ell$ is the cross-entropy.
+
+\paragraph{Main idea.}
+SGD implicitly assumes that the data are i.i.d.: a single set of parameters $\theta$ explains every
+batch (Figure~\ref{fig:graphical-model}a). Soft Resets drop this assumption and let the parameters
+themselves change over time: between two batches, $\theta_t$ \emph{drifts} to $\theta_{t+1}$ by an
+amount controlled by a drift parameter $\gamma_t \in [0, 1]$ (Figure~\ref{fig:graphical-model}b).
+A change of the data distribution, such as a new task, is then explained by a large drift of the
+parameters. The drift parameters are not known: they are estimated online, at every batch, from the
+incoming data. In practice, $\gamma_t$ stays close to 1 inside a task and drops when the batch
+reveals that the task has changed.
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[
+      var/.style={circle, draw, minimum size=10mm, inner sep=0pt, font=\small},
+      arr/.style={-{Stealth[length=2mm]}}]
+    % (a) i.i.d. data: one theta for all the labels
+    \node[var] (a0) at (0, 0) {$\theta_0$};
+    \node[var] (a) at (1.5, 0) {$\theta$};
+    \node[var] (ay1) at (0.4, -1.5) {$y_1$};
+    \node at (1.5, -1.5) {$\cdots$};
+    \node[var] (ayt) at (2.6, -1.5) {$y_{t+1}$};
+    \draw[arr] (a0) -- (a);
+    \draw[arr] (a) -- (ay1);
+    \draw[arr] (a) -- (ayt);
+    \node at (1.1, -2.5) {\small (a) i.i.d.\ data};
+    % (b) non-i.i.d. data: the parameters drift, controlled by gamma_t
+    \begin{scope}[xshift=5cm]
+      \node[var] (b0) at (0, 0) {$\theta_0$};
+      \node[var] (b1) at (1.5, 0) {$\theta_1$};
+      \node (bd) at (2.75, 0) {$\cdots$};
+      \node[var] (bt) at (4, 0) {$\theta_t$};
+      \node[var] (bt1) at (5.5, 0) {$\theta_{t+1}$};
+      \node[var] (g0) at (0.75, 1.3) {$\gamma_0$};
+      \node[var] (gt) at (4.75, 1.3) {$\gamma_t$};
+      \node[var] (by1) at (1.5, -1.5) {$y_1$};
+      \node[var] (byt) at (4, -1.5) {$y_t$};
+      \node[var] (byt1) at (5.5, -1.5) {$y_{t+1}$};
+      \draw[arr] (b0) -- (b1);
+      \draw[arr] (b1) -- (bd);
+      \draw[arr] (bd) -- (bt);
+      \draw[arr] (bt) -- (bt1);
+      \draw[arr] (g0) -- (b1);
+      \draw[arr] (gt) -- (bt1);
+      \draw[arr] (b1) -- (by1);
+      \draw[arr] (bt) -- (byt);
+      \draw[arr] (bt1) -- (byt1);
+      \node at (2.75, -2.5) {\small (b) non-i.i.d.\ data (Soft Resets)};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Graphical models of the data, after \citet{galashov2024soft}; the inputs $x_t$ are
+    omitted. (a) Usual assumption of SGD: one set of parameters, drawn from the prior, generates
+    all the labels. (b) Soft Resets: the parameters drift from one batch to the next, by an amount
+    controlled by $\gamma_t$.}
+  \label{fig:graphical-model}
+\end{figure}
+
+\paragraph{Drift model.}
+The drift is a discretised Ornstein--Uhlenbeck process: a Gaussian random walk pulled back
+towards the mean of the prior,
+\begin{equation}
+  p(\theta_{t+1} \mid \theta_t, \gamma_t)
+    = \mathcal{N}\bigl(\theta_{t+1};\ \gamma_t \theta_t + (1 - \gamma_t)\,\mu_0,\
+                       (1 - \gamma_t^2)\,\sigma_0^2\bigr).
+  \label{eq:drift}
+\end{equation}
+With $\gamma_t = 1$, the variance is zero and $\theta_{t+1} = \theta_t$: there is no drift. With
+$\gamma_t = 0$, $\theta_{t+1} \sim p_0$: the parameter is drawn again from the prior, which is a hard
+reset. In between, the mean moves towards $\mu_0$ and the uncertainty grows. In practice, the mean of
+the prior is replaced by the initial parameters $\theta_0$ of the network, so the mean of the drift
+is the interpolation $\tilde{\theta}_t$ of Eq.~\eqref{eq:interpolation}.
+
+\subsection{Online estimation of the drift model: how to obtain \texorpdfstring{$\gamma_t$}{gamma\_t}}
+\label{sec:gamma-estimation}
+
+At each batch, Soft Reset works in two steps: it first estimates how much the parameters drifted,
+$\gamma_t$ (this section), then it updates the parameters with the new batch
+(Section~\ref{sec:parameter-update}). Algorithm~\ref{alg:soft-reset} summarises both steps.
+
+\paragraph{Look-ahead prior.}
+Soft Reset keeps a Gaussian belief over each parameter, centred on its current value and with a
+fixed width: $q_t(\theta_t) = \mathcal{N}(\theta_t; \mu_t, \sigma_t^2)$ with $\sigma_t = s\,\sigma_0$
+and $s \in (0, 1]$. The mean $\mu_t$ is simply the value of the parameter stored in the network,
+written $\theta_t$ in Eq.~\eqref{eq:interpolation}: only this mean is learned. Applying the drift~\eqref{eq:drift} to it gives the belief
+about $\theta_{t+1}$ before the batch $(x_{t+1}, y_{t+1})$ is seen, the \emph{look-ahead prior}:
+\begin{equation}
+  q_t(\theta_{t+1} \mid \gamma_t)
+  = \mathcal{N}\bigl(\theta_{t+1};\
+      \underbrace{\gamma_t \mu_t + (1 - \gamma_t)\,\mu_0}_{\tilde{\mu}_t(\gamma_t)},\
+      \underbrace{\gamma_t^2 \sigma_t^2 + (1 - \gamma_t^2)\,\sigma_0^2}_{\tilde{\sigma}_t^2(\gamma_t)}
+    \bigr).
+  \label{eq:lookahead}
+\end{equation}
+A small $\gamma_t$ moves the belief towards the prior and widens it.
+
+\paragraph{Choosing $\gamma_t$.}
+The drift parameter is the one under which the new batch is the most likely. The probability of the
+batch under the look-ahead prior is the predictive likelihood
+\begin{equation}
+  \begin{gathered}
+    \log q_t(y_{t+1} \mid x_{t+1}, \gamma_t)
+      = \log \int p(y_{t+1} \mid x_{t+1}, \theta_{t+1})\, q_t(\theta_{t+1} \mid \gamma_t) \, d\theta_{t+1}, \\
+    \gamma_t^\star = \arg\max_{\gamma_t \in [0, 1]} \log q_t(y_{t+1} \mid x_{t+1}, \gamma_t).
+  \end{gathered}
+  \label{eq:gamma-star}
+\end{equation}
+If the batch comes from the same task, the current parameters already predict it well, and any
+drift only blurs these predictions: $\gamma_t^\star \approx 1$. If the task has changed, the
+current network makes confident but wrong predictions on the new labels. A smaller $\gamma_t$ moves
+the belief towards the initialisation and widens it, where the network is less confident and
+therefore less wrong: the likelihood rises, and $\gamma_t^\star < 1$.
+
+\paragraph{Gradient ascent.}
+Writing $\theta_{t+1} = \tilde{\mu}_t(\gamma_t) + \epsilon\, \tilde{\sigma}_t(\gamma_t)$ with
+$\epsilon \sim \mathcal{N}(0, 1)$ (the reparameterisation trick) makes the likelihood
+differentiable in $\gamma_t$. Starting from $\gamma_{t,0} = 1$, that is from ``nothing has
+changed'', $K$ steps of size $\eta_\gamma$ are taken:
+\begin{equation}
+  \gamma_{t,k+1} = \gamma_{t,k} + \eta_\gamma\, \nabla_{\gamma} \log \int
+    p\bigl(y_{t+1} \mid x_{t+1},\, \tilde{\mu}_t(\gamma_{t,k}) + \epsilon\, \tilde{\sigma}_t(\gamma_{t,k})\bigr)\,
+    \mathcal{N}(\epsilon; 0, 1)\, d\epsilon,
+  \label{eq:gamma-ascent}
+\end{equation}
+each step being clipped to $[0, 1]$, and $\gamma_t = \gamma_{t,K}$. The values of $s$, $K$ and $\eta_\gamma$ are
+given in Section~\ref{sec:setup}.
+
+\subsection{Updating the parameters}
+\label{sec:parameter-update}
+
+\paragraph{Bayesian update.}
+Once $\gamma_t$ is chosen, the belief is updated with the new batch. Bayes' rule would give a
+posterior over $\theta_{t+1}$ proportional to $p(y_{t+1} \mid x_{t+1}, \theta_{t+1})\, q_t(\theta_{t+1}
+\mid \gamma_t)$, which is not Gaussian for a neural network. The new belief $q_{t+1}(\theta_{t+1})$
+is the closest Gaussian, among the family $\mathcal{Q}$ of Gaussians with one mean and one variance
+per parameter:
+\begin{align}
+  q_{t+1}(\theta_{t+1})
+  &= \arg\min_{q \in \mathcal{Q}}
+     \mathrm{KL}\bigl[q(\theta_{t+1}) \,\big\|\,
+       p(y_{t+1} \mid x_{t+1}, \theta_{t+1})\, q_t(\theta_{t+1} \mid \gamma_t)\bigr]
+  \label{eq:kl} \\
+  &= \arg\min_{q \in \mathcal{Q}} \Bigl(
+     \underbrace{-\mathbb{E}_{q}\bigl[\log p(y_{t+1} \mid x_{t+1}, \theta_{t+1})\bigr]}_{\text{fit the new batch}}
+     + \underbrace{\mathrm{KL}\bigl[q \,\big\|\, q_t(\cdot \mid \gamma_t)\bigr]}_{\text{stay close to the look-ahead prior}}
+     \Bigr). \nonumber
+\end{align}
+The second form follows from expanding the logarithm of the product inside the KL divergence: the
+new belief has to explain the new batch, without moving far from what the drift predicted. This is
+the negative evidence lower bound of variational inference, with the look-ahead prior as prior.
+
+\paragraph{From the KL to an SGD step.}
+Soft Reset does not solve Eq.~\eqref{eq:kl} exactly. The width of the belief stays fixed at
+$\sigma_t = s\,\sigma_0$, and only its mean, the parameters of the network, is learned, with one SGD
+step on the new batch. The step starts from the mean $\tilde{\theta}_t = \gamma_t \theta_t + (1 -
+\gamma_t)\theta_0$ of the look-ahead prior, and its learning rate depends on the drift:
+\begin{equation}
+  \theta_{t+1} = \tilde{\theta}_t - \alpha_t \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\tilde{\theta}_t),
+  \qquad
+  \alpha_t = \alpha \, \frac{\tilde{\sigma}_t^2(\gamma_t)}{\sigma_t^2}
+           = \alpha \Bigl( \gamma_t^2 + \frac{1 - \gamma_t^2}{s^2} \Bigr).
+  \label{eq:lr}
+\end{equation}
+The learning rate is proportional to the variance of the look-ahead prior, which measures how
+uncertain the parameters are after the drift. Without drift, $\tilde{\sigma}_t = \sigma_t$ and
+$\alpha_t = \alpha$, the learning rate of SGD. The more the parameters drifted, the wider the prior
+and the less their old values can be trusted, so the new batch is allowed to move them further.
+
+\paragraph{In short.}
+At each batch, Soft Reset does three things, in this order (Algorithm~\ref{alg:soft-reset}).
+(i)~It chooses the drift $\gamma_t$ that maximises the likelihood of the new
+batch~\eqref{eq:gamma-star}. (ii)~It moves the point where training starts: since the parameters may
+have drifted, the gradient step does not start from $\theta_t$ but from $\tilde{\theta}_t$, the
+parameters partially reset towards $\theta_0$. (iii)~It takes an SGD step from $\tilde{\theta}_t$ to
+$\theta_{t+1}$, with a learning rate that depends on the drift: the more the parameters drifted, the
+larger the step, from $\alpha$ at $\gamma_t = 1$, which is plain SGD~\eqref{eq:sgd}, to $\alpha /
+s^2$ at $\gamma_t = 0$, a hard reset followed by a large step. Plasticity is thus restored only when
+the data call for it, and only as much as they do.
+
+\begin{algorithm}[ht]
+  \caption{Soft Reset, one online step on the batch $(x_{t+1}, y_{t+1})$}
+  \label{alg:soft-reset}
+  \begin{tabbing}
+    \hspace{1.5em}\=\hspace{1.5em}\=\kill
+    \textbf{Input:} current parameters $\theta_t$, initial parameters $\theta_0$; hyperparameters
+    $\alpha$, $\eta_\gamma$, $K$, $s$ \\[3pt]
+    \textit{1. Estimate the drift} \` Section~\ref{sec:gamma-estimation} \\
+    \> $\gamma \gets 1$ \` start from ``nothing has changed'' \\
+    \> \textbf{for} $k = 1, \dots, K$: \\
+    \> \> $\gamma \gets \mathrm{clip}_{[0, 1]}\bigl(\gamma + \eta_\gamma \nabla_\gamma
+          \log q_t(y_{t+1} \mid x_{t+1}, \gamma)\bigr)$ \` Eq.~\eqref{eq:gamma-ascent} \\
+    \> $\gamma_t \gets \gamma$ \\[3pt]
+    \textit{2. Update the parameters} \` Section~\ref{sec:parameter-update} \\
+    \> $\tilde{\theta}_t \gets \gamma_t \theta_t + (1 - \gamma_t)\,\theta_0$ \` new starting point (partial reset) \\
+    \> $\alpha_t \gets \alpha\bigl(\gamma_t^2 + (1 - \gamma_t^2)/s^2\bigr)$ \` Eq.~\eqref{eq:lr} \\
+    \> $\theta_{t+1} \gets \tilde{\theta}_t - \alpha_t \nabla_\theta
+          \hat{\mathcal{L}}_{t+1}(\tilde{\theta}_t)$ \` SGD step from $\tilde{\theta}_t$ \\[3pt]
+    \textbf{Output:} $\theta_{t+1}$
+  \end{tabbing}
+  \vspace{-1.2\baselineskip}
+\end{algorithm}
+
+% Next: advantages and limitations of the paper.

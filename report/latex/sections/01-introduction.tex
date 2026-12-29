@@ -1,0 +1,111 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Neural networks are almost always trained with stochastic gradient descent (SGD), under the
+assumption that all the training examples come from one fixed distribution. Many problems break
+this assumption: in continual learning the tasks change over time, in reinforcement learning the
+data depend on a policy that keeps improving, and a deployed model sees its inputs shift. In these
+settings, a network trained for a long time with SGD gradually loses its ability to learn from new
+data, a phenomenon called \emph{loss of plasticity} \citep{dohare2024loss, lyle2023understanding}.
+It shows up either as a network that still fits new data but generalises worse than a freshly
+initialised one \citep{ash2020warm}, or as a network that can no longer reduce its training error
+when the distribution changes \citep{dohare2024loss, kumar2023maintaining}.
+
+\paragraph{Online learning on a non-stationary stream.}
+The data arrive as a stream of minibatches
+$\mathcal{B}_t = \{(x_t^i, y_t^i)\}_{i=1}^{B}$, where $x_t^i \in \mathbb{R}^L$ is an input and
+$y_t^i \in \{1, \dots, K\}$ its label, drawn from a distribution $p_t(x, y)$ that may change with
+$t$. For parameters $\theta \in \mathbb{R}^D$, the loss at time $t$ is
+\begin{equation}
+  \mathcal{L}_t(\theta) = \mathbb{E}_{(x, y) \sim p_t}\bigl[\ell(\theta; x, y)\bigr],
+  \label{eq:loss}
+\end{equation}
+where $\ell$ is the cross-entropy of the network's prediction. Online SGD starts from initial
+parameters $\theta_0 \sim p_{\text{init}}$ and makes one update per batch:
+\begin{equation}
+  \theta_{t+1} = \theta_t - \alpha \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\theta_t),
+  \qquad
+  \hat{\mathcal{L}}_{t+1}(\theta) = \frac{1}{B} \sum_{i=1}^{B} \ell(\theta; x_{t+1}^i, y_{t+1}^i),
+  \label{eq:sgd}
+\end{equation}
+with a learning rate $\alpha$. The batch $\mathcal{B}_{t+1}$ is first used to evaluate $\theta_t$,
+and only then to update it, so the accuracy is always measured before the network learns from the
+batch.
+
+If the stream is stationary, $p_t = p$ for every $t$, then $\mathcal{L}_t = \mathcal{L}$ and there
+is a single target $\theta^\star = \arg\min_\theta \mathcal{L}(\theta)$: the index $t$ of $\theta_t$
+only counts the optimisation steps towards a fixed solution. When the stream is non-stationary, the
+target itself moves, $\theta_t^\star = \arg\min_\theta \mathcal{L}_t(\theta)$, and the learner has to
+track it. Its quality is measured by the dynamic regret
+\begin{equation}
+  R_T = \frac{1}{T} \sum_{t=1}^{T} \bigl( \mathcal{L}_t(\theta_t) - \mathcal{L}_t(\theta_t^\star) \bigr).
+  \label{eq:regret}
+\end{equation}
+In the benchmarks of this report, the distribution is piecewise constant: it stays fixed during a
+\emph{task} of several hundred to several thousand batches, then changes abruptly at the task
+boundaries (a new permutation of the pixels, or new random labels).
+
+In principle, online SGD tracks the moving target by itself, since it keeps following the gradient
+of the current loss. In practice, after many changes the network becomes harder and harder to
+train: some units stop being active, the weights grow, and the gradient steps no longer reduce the
+loss \citep{dohare2024loss}.
+
+\paragraph{A drift parameter $\gamma_t$.}
+A convenient way to describe how a method reacts to a change is a coefficient
+$\gamma_t \in [0, 1]$ that says how much of the current parameters is still useful. Before the
+update on batch $\mathcal{B}_{t+1}$, the parameters are moved towards their initialisation:
+\begin{equation}
+  \tilde{\theta}_t = \gamma_t \, \theta_t + (1 - \gamma_t) \, \theta_0,
+  \qquad
+  \theta_{t+1} = \tilde{\theta}_t - \alpha_t \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\tilde{\theta}_t).
+  \label{eq:interpolation}
+\end{equation}
+With $\gamma_t = 1$ (no drift), $\tilde{\theta}_t = \theta_t$ and this is online SGD. With
+$\gamma_t = 0$ (complete drift), $\tilde{\theta}_t = \theta_0$: everything learned so far is
+discarded and training restarts from the initial parameters. \emph{Hard Reset} only uses these two
+values, and needs to know when the tasks change:
+\begin{equation}
+  \gamma_t^{\text{hard}} =
+  \begin{cases}
+    0 & \text{if a new task starts at batch } t + 1, \\
+    1 & \text{otherwise.}
+  \end{cases}
+  \label{eq:hard-reset}
+\end{equation}
+It restores plasticity, but it throws away all the knowledge of the previous tasks, even the part
+that would transfer, and the task boundaries are rarely known in practice. L2 Init
+\citep{kumar2023maintaining} lies at the other extreme. Adding the penalty
+$\frac{\lambda}{2} \lVert \theta - \theta_0 \rVert^2$ to the loss keeps the parameters close to
+their initialisation, where the network is known to learn easily, and so preserves its plasticity.
+
+These methods do not learn $\gamma_t$. The problem studied in this report is how to choose
+it, that is, when and how much to reset, without being told when the data change. Keeping
+everything ($\gamma_t = 1$) loses plasticity, as online SGD does, while
+resetting everything ($\gamma_t = 0$) forgets what could have been reused.
+
+\paragraph{Soft Resets.}
+\citet{galashov2024soft} propose to learn $\gamma_t$ from the data, at every batch and without
+knowing the task boundaries. Their method, Soft Reset, rests on three ideas, detailed in
+Section~\ref{sec:method}:
+(i)~a probabilistic model of the drift, in which the parameters move towards their initialisation
+and their uncertainty grows when $\gamma_t < 1$;
+(ii)~an estimate of $\gamma_t$ that maximises the likelihood of the incoming batch under this model,
+computed with one or a few gradient steps on $\gamma_t$ only;
+(iii)~a learning rate $\alpha_t$ that increases when $\gamma_t$ decreases, so that the network adapts
+faster after a detected change.
+Soft Reset therefore behaves like online SGD when the data are stationary, and like a partial,
+automatic reset when they change. One coefficient $\gamma_t$ is learned per layer, separately for
+the weights and the biases.
+
+\paragraph{This report.}
+We re-implement Soft Reset and the baselines Online SGD, Hard Reset and L2 Init in PyTorch, and
+reproduce the permuted MNIST and random-label MNIST experiments of Fig.~2 of the paper, over 200
+tasks and three seeds. Online SGD loses its plasticity on both benchmarks, and Soft Reset reaches
+the accuracy of the paper on permuted MNIST. On random-label MNIST, the ordering reported by the
+authors, with Soft Reset above Hard Reset, only appears after tuning the learning rate of
+$\gamma_t$: with $\eta_\gamma = 0.015$ instead of the value $0.1$ that we first took from the
+paper, Soft Reset reaches 67.8\% of online accuracy against 53.9\% for Hard Reset.
+% TODO: one sentence on the extension, once it is chosen.
+Section~\ref{sec:method} presents the method, Section~\ref{sec:extension} our extension,
+Section~\ref{sec:setup} the experimental setup, and Section~\ref{sec:results} the results and
+their comparison with the paper.

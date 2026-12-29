@@ -1,0 +1,43 @@
+\section{Extension: a one-backward Soft Reset}
+\label{sec:extension}
+
+Soft Reset backpropagates twice per batch (Algorithm~\ref{alg:soft-reset}): once through noisy
+parameters to estimate $\gamma_t$, then at $\tilde{\theta}_t$ for the SGD step. We propose a
+variant with a single backward pass, the cost of SGD. Starting from Algorithm~\ref{alg:soft-reset}
+with $K = 1$, we remove the noise, set $s = 1$ so that $\alpha_t = \alpha$, and reuse for the SGD
+step the gradient $g_t = \nabla_\theta \hat{\mathcal{L}}_{t+1}(\theta_t)$ computed at $\theta_t$.
+
+For one parameter tensor, let $d_t = \theta_t - \theta_0$. Without noise, the derivative of the
+loss of the new batch with respect to $\gamma$, at $\gamma = 1$, is $g_t^\top d_t$. One clipped
+gradient step from $\gamma = 1$ then gives the reset strength $\lambda_t = 1 - \gamma_t$ and the
+update
+\begin{equation}
+  \lambda_t = \min\bigl(1,\ \eta_\gamma \, [g_t^\top d_t]_+\bigr),
+  \qquad
+  \theta_{t+1} = \theta_t - \alpha\, g_t - \lambda_t\, (\theta_t - \theta_0).
+  \label{eq:one-backward}
+\end{equation}
+If $g_t^\top d_t > 0$, moving the tensor back towards $\theta_0$ lowers the loss of the new batch,
+and the tensor is partially reset; otherwise, the step is plain SGD. This is L2 Init with a pull
+towards $\theta_0$ chosen by the data at every batch. Since $g_t$ serves both for $\lambda_t$ and
+for the SGD step, the only extra cost over SGD is one inner product per tensor
+(Algorithm~\ref{alg:one-backward}).
+
+{\setlength{\intextsep}{6pt}
+\begin{algorithm}[H]
+  \caption{One-backward Soft Reset, one online step on the batch $(x_{t+1}, y_{t+1})$}
+  \label{alg:one-backward}
+  \begin{tabbing}
+    \hspace{1.5em}\=\hspace{1.5em}\=\kill
+    \textbf{Input:} current parameters $\theta_t$, initial parameters $\theta_0$; hyperparameters
+    $\alpha$, $\eta_\gamma$ \\
+    $g_t \gets \nabla_\theta \hat{\mathcal{L}}_{t+1}(\theta_t)$ \` one forward and one backward pass \\
+    \textbf{for} each parameter tensor: \\
+    \> $\lambda_t \gets \min\bigl(1, \eta_\gamma\, [g_t^\top (\theta_t - \theta_0)]_+\bigr)$
+       \` reset strength, Eq.~\eqref{eq:one-backward} \\
+    \> $\theta_{t+1} \gets \theta_t - \alpha\, g_t - \lambda_t\, (\theta_t - \theta_0)$
+       \` SGD step and partial reset \\
+    \textbf{Output:} $\theta_{t+1}$
+  \end{tabbing}
+  \vspace{-1.2\baselineskip}
+\end{algorithm}}
