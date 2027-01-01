@@ -1,0 +1,353 @@
+% Slides of the project presentation (Beamer, 16:9).
+% Build: latexmk -pdf main.tex  (or save in VS Code with the LaTeX Workshop extension)
+% Animations: \pause, \only<2>{...}, \uncover<3->{...}, \item<2->, and TikZ overlays.
+
+\documentclass[aspectratio=169, 11pt]{beamer}
+
+\usetheme[progressbar=frametitle, numbering=fraction]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, shapes.geometric}
+
+\graphicspath{{../../results/figures/}}
+
+% Colours of the methods, the same as in the figures.
+\definecolor{sgd}{HTML}{257DE0}
+\definecolor{hard}{HTML}{F47230}
+\definecolor{soft}{HTML}{6A4CE2}
+
+\title{Non-Stationary Learning of Neural Networks\\ with Automatic Soft Parameter Reset}
+\subtitle{Reproduction of \textcite{galashov2024soft}, NeurIPS 2024}
+\author{Younes Oudina \and Adam Chgour}
+\institute{M2 Data Science, Institut Polytechnique de Paris}
+\date{}  % TODO: date of the presentation
+
+% Citation in the subtitle without a bibliography.
+\newcommand{\textcite}[1]{Galashov et al.}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+\begin{frame}{Standard setting: SGD on a stationary distribution}
+  Examples $(x, y)$ drawn i.i.d.\ from \alert{one fixed distribution} $p(x, y)$.
+  \begin{itemize}
+    \item Loss of the parameters $\theta \in \mathbb{R}^D$, with $\ell$ the cross-entropy:
+      \[
+        \mathcal{L}(\theta) = \mathbb{E}_{(x, y) \sim p}\bigl[\ell(\theta; x, y)\bigr]
+      \]
+    \item SGD: at each step, a random minibatch of $B$ examples
+      \[
+        \theta_{t+1} = \theta_t - \alpha \, \nabla_\theta \hat{\mathcal{L}}(\theta_t),
+        \qquad
+        \hat{\mathcal{L}}(\theta) = \frac{1}{B} \sum_{i=1}^{B} \ell(\theta; x^i, y^i)
+      \]
+    \item A single target $\theta^\star = \arg\min_\theta \mathcal{L}(\theta)$, towards which SGD
+      converges
+  \end{itemize}
+  \pause
+  \alert{Assumption}: all the data come from the same $p$. It breaks in continual learning,
+  reinforcement learning, or when the inputs of a deployed model shift.
+\end{frame}
+
+\begin{frame}{Online learning on a non-stationary stream}
+  The data arrive one minibatch at a time, from a distribution that may change:
+  \begin{center}
+    \begin{tikzpicture}[
+        batch/.style={draw, rounded corners=2pt, minimum width=10mm, minimum height=6mm,
+                      font=\small},
+        arr/.style={-{Stealth[length=2mm]}}]
+      \foreach \x/\lab/\dist in {0/1/1, 1.5/2/2, 4.5/t/t, 6/t+1/t+1} {
+        \node[batch] at (\x, 0) {$\mathcal{B}_{\lab}$};
+        \node[font=\footnotesize, text=gray] at (\x, -0.6) {$\sim p_{\dist}$};
+      }
+      \node at (3, 0) {$\cdots$};
+      \node at (7.3, 0) {$\cdots$};
+      \draw[arr, gray] (-0.5, 0.55) -- node[above, font=\footnotesize] {time} (7.5, 0.55);
+    \end{tikzpicture}
+  \end{center}
+  \vspace{-2mm}
+  \[
+    \mathcal{B}_t = \{(x_t^i, y_t^i)\}_{i=1}^{B} \sim p_t(x, y),
+    \qquad x_t^i \in \mathbb{R}^L, \quad y_t^i \in \{1, \dots, K\}
+  \]
+  \pause
+  \alert{Online SGD}: from $\theta_0 \sim p_{\text{init}}$, one update per batch
+  \[
+    \theta_{t+1} = \theta_t - \alpha \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\theta_t),
+    \qquad
+    \hat{\mathcal{L}}_{t+1}(\theta) = \frac{1}{B} \sum_{i=1}^{B} \ell(\theta; x_{t+1}^i, y_{t+1}^i)
+  \]
+  \pause
+  Each batch is first used to \alert{evaluate} $\theta_t$, then to \alert{update} it.
+\end{frame}
+
+\begin{frame}{Stationary vs non-stationary stream}
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \textbf{Stationary}: $p_t = p$ for every $t$
+      \begin{itemize}
+        \item $\mathcal{L}_t(\theta) = \mathcal{L}(\theta)$
+        \item Fixed target $\theta^\star = \arg\min_\theta \mathcal{L}(\theta)$
+        \item $t$ only counts the steps towards $\theta^\star$
+      \end{itemize}
+      \begin{center}
+        \begin{tikzpicture}[arr/.style={-{Stealth[length=1.6mm]}}, font=\footnotesize]
+          \foreach \name/\x/\y/\lab in {a/0/0/0, b/1/0.45/1, c/2/0.65/2} {
+            \fill (\x, \y) circle (1.5pt) coordinate (\name);
+            \node[below] at (\x, \y) {$\theta_{\lab}$};
+          }
+          \node[star, star points=5, fill=mLightBrown, inner sep=1.6pt] (s) at (3.1, 0.75) {};
+          \node[above] at (s.north) {$\theta^\star$};
+          \draw[arr] (a) -- (b);
+          \draw[arr] (b) -- (c);
+          \draw[arr] (c) -- (s);
+        \end{tikzpicture}
+      \end{center}
+    \end{column}
+    \pause
+    \begin{column}{0.47\textwidth}
+      \textbf{Non-stationary}: $p_t$ changes with $t$
+      \begin{itemize}
+        \item $\mathcal{L}_t(\theta) = \mathbb{E}_{(x, y) \sim p_t}\bigl[\ell(\theta; x, y)\bigr]$
+        \item Moving target $\theta_t^\star = \arg\min_\theta \mathcal{L}_t(\theta)$
+        \item The learner has to \alert{track} it
+      \end{itemize}
+      \begin{center}
+        \begin{tikzpicture}[arr/.style={-{Stealth[length=1.6mm]}}, font=\footnotesize]
+          \foreach \name/\x/\y/\lab in {s1/0.9/0.85/1, s2/2.0/-0.05/2, s3/3.1/0.85/3} {
+            \node[star, star points=5, fill=mLightBrown, inner sep=1.6pt] (\name) at (\x, \y) {};
+          }
+          \node[above] at (s1.north) {$\theta_1^\star$};
+          \node[below] at (s2.south) {$\theta_2^\star$};
+          \node[above] at (s3.north) {$\theta_3^\star$};
+          \fill (0, 0) circle (1.5pt);
+          \node[below] at (0, 0) {$\theta_0$};
+          \draw[arr] plot[smooth, tension=0.7] coordinates
+            {(0, 0) (0.6, 0.6) (1.2, 0.55) (1.75, 0.1) (2.4, 0.2) (2.95, 0.7)};
+        \end{tikzpicture}
+      \end{center}
+    \end{column}
+  \end{columns}
+  \pause
+  In our benchmarks, $p_t$ is piecewise constant: a sequence of \alert{tasks}, each fixed for
+  hundreds to thousands of batches.
+\end{frame}
+
+\begin{frame}{The problem: loss of plasticity}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      In principle, online SGD tracks the moving target $\theta_t^\star$ by itself.
+
+      \medskip
+      \pause
+      In practice, after many drifts of the distribution $p_t$, the network becomes harder and
+      harder to train
+      (Dohare et al., 2024):
+      \begin{itemize}
+        \item units stop activating (dead ReLUs)
+        \item the weights grow
+        \item gradient steps no longer reduce the loss
+      \end{itemize}
+      \pause
+      \alert{Loss of plasticity}: at each drift of the distribution $p_t(x, y)$, the network no
+      longer adapts to the new relation between $x$ and $y$.
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \uncover<3->{%
+        \includegraphics[width=\textwidth]{slides/plasticity-sgd.pdf}
+
+        {\footnotesize
+          \textbf{Task}: the same 10,000 images with new random labels, for 70 epochs.\\
+          \textbf{Online accuracy} $A_k$: accuracy of $\theta_t$ on each new batch, before the
+          update, averaged over task $k$.\\
+          At chance level from task 5 up to task 200.\par}}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A first fix: Hard Reset}
+  When a new task starts, throw the network away and restart from $\theta_0$:
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{align*}
+        \tilde{\theta}_t &=
+        \begin{cases}
+          \theta_0 & \text{if a new task starts at } t + 1 \\
+          \theta_t & \text{otherwise}
+        \end{cases} \\
+        \theta_{t+1} &= \tilde{\theta}_t - \alpha \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\tilde{\theta}_t)
+      \end{align*}
+      \uncover<4->{%
+        \begin{itemize}
+          \item[\textcolor{mLightGreen}{$+$}] Restores plasticity
+          \item[\textcolor{red!75!black}{$-$}] Forgets even what transfers
+          \item[\textcolor{red!75!black}{$-$}] Needs the task boundaries
+        \end{itemize}}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \centering
+      \begin{tikzpicture}[scale=1.1, font=\footnotesize,
+          arr/.style={-{Stealth[length=2mm]}, thick},
+          reset/.style={-{Stealth[length=2mm]}, thick, dashed, red!75!black},
+          target/.style={star, star points=5, fill=mLightBrown, inner sep=1.8pt}]
+        \useasboundingbox (-0.45, -2.05) rectangle (4.25, 2.05);  % same size at every step
+        \fill (0, 0) circle (2pt) coordinate (t0);
+        \node[left] at (t0) {$\theta_0$};
+        % Task 1: from theta_0 to its target.
+        \node[target] (s1) at (3, 1.3) {};
+        \node[right] at (s1.east) {$\theta_1^\star$};
+        \draw[arr] (t0) -- node[above, sloped] {task 1} (s1);
+        % Task 2: reset to theta_0, then train again.
+        \node<2->[target] (s2) at (3, -1.3) {};
+        \node<2->[right] at (s2.east) {$\theta_2^\star$};
+        \draw<2->[reset] (s1) to[out=150, in=80] node[above, pos=0.35] {reset} (t0);
+        \draw<2->[arr] (t0) -- node[below, sloped] {task 2} (s2);
+        % Task 3: same.
+        \node<3->[target] (s3) at (3.5, 0) {};
+        \node<3->[right] at (s3.east) {$\theta_3^\star$};
+        \draw<3->[reset] (s2) to[out=210, in=-80] node[below, pos=0.35] {reset} (t0);
+        \draw<3->[arr] (t0) -- node[above, pos=0.6] {task 3} (s3);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{How much of $\theta_t$ to keep? The drift parameter $\gamma_t$}
+  When $p_t$ drifts, only part of what $\theta_t$ has learned is still useful. The
+  \alert{drift parameter} $\gamma_t \in [0, 1]$ says how much of it to keep.
+  \begin{columns}[c]
+    \begin{column}{0.47\textwidth}
+      \begin{itemize}
+        \item \textcolor{sgd}{\textbf{Online SGD}}: $\gamma_t = 1$ always\\
+          $\to$ loses plasticity
+        \pause
+        \item \textcolor{hard}{\textbf{Hard Reset}}: $\gamma_t = 0$ at a new task, $1$
+          otherwise\\
+          $\to$ forgets, needs the boundaries
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.51\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\footnotesize, x=1.2cm, y=0.8cm]
+        \useasboundingbox (-0.4, -0.75) rectangle (5, 4.1);  % same size at every step
+        \foreach \y/\col/\name in {2.4/sgd/Online SGD, 0/hard/Hard Reset} {
+          \draw[gray, -{Stealth[length=1.5mm]}] (0, \y) -- (4.7, \y) node[right] {$t$};
+          \draw[gray] (0, \y) -- (0, \y + 1.2);
+          \node[left] at (0, \y) {0};
+          \node[left] at (0, \y + 1) {1};
+          \foreach \x in {1.5, 3} \draw[gray, dashed] (\x, \y) -- (\x, \y + 1.2);
+          \node[above right, text=\col] at (0, \y + 1.25) {$\gamma_t$ of \name};
+        }
+        \draw[sgd, very thick] (0, 3.4) -- (4.5, 3.4);
+        \draw<2->[hard, very thick] (0, 1) -- (1.5, 1) -- (1.5, 0) -- (1.5, 1) -- (3, 1)
+          -- (3, 0) -- (3, 1) -- (4.5, 1);
+        \foreach \x/\k in {0.75/1, 2.25/2, 3.75/3} \node[below] at (\x, 0) {task \k};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \pause
+  \alert{Neither learns $\gamma_t$}: how to choose it in $[0, 1]$ without knowing when the data
+  drift?
+\end{frame}
+
+\begin{frame}{What the paper proposes: Soft Reset}
+  \textbf{Learn} the drift parameter $\gamma_t$ from the data, at every batch, without the boundaries:
+  \[
+    \tilde{\theta}_t = \gamma_t \, \theta_t + (1 - \gamma_t) \, \theta_0,
+    \qquad
+    \theta_{t+1} = \tilde{\theta}_t - \alpha_t \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\tilde{\theta}_t)
+  \]
+  {\centering
+    \begin{tikzpicture}[font=\footnotesize, arr/.style={-{Stealth[length=1.8mm]}, thick}]
+      \draw[thick, gray] (0, 0) -- (6, 0);
+      \fill (0, 0) circle (2pt);
+      \fill (6, 0) circle (2pt);
+      \node[below, align=center] at (0, -0.05)
+        {$\theta_0$\\ $\gamma_t = 0$: \textcolor{hard}{Hard Reset}};
+      \node[below, align=center] at (6, -0.05)
+        {$\theta_t$\\ $\gamma_t = 1$: \textcolor{sgd}{Online SGD}};
+      \fill[soft] (4.2, 0) circle (2.5pt) node[below, text=black] {$\tilde{\theta}_t$};
+      \draw[arr, soft] (5.9, 0.15) to[bend right=35] node[above] {partial reset} (4.3, 0.15);
+    \end{tikzpicture}\par}
+  \pause
+  Three ideas, detailed in the next section:
+  \begin{enumerate}
+    \item a probabilistic model of the drift of $\theta$ towards $\theta_0$
+    \item $\gamma_t$ maximises the likelihood of the new batch
+    \item the learning rate $\alpha_t$ grows when $\gamma_t$ decreases, to adapt faster after a drift
+  \end{enumerate}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Soft Resets}
+
+\begin{frame}{Main idea: the parameters drift}
+  % TODO: graphical models (i.i.d. vs drift), drift model (Ornstein-Uhlenbeck)
+\end{frame}
+
+\begin{frame}{Choosing $\gamma_t$}
+  % TODO: look-ahead prior, gamma* = argmax of the likelihood of the new batch, intuition
+\end{frame}
+
+\begin{frame}{Updating the parameters}
+  % TODO: new starting point theta~_t, SGD step with a learning rate that grows with the drift;
+  % Algorithm 1
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Experimental setup}
+
+\begin{frame}{Benchmarks}
+  % TODO: figure report/benchmark-examples.pdf, what each benchmark tests
+\end{frame}
+
+\begin{frame}{Network, methods and metric}
+  % TODO: MLP, methods compared, online accuracy (formulas)
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Experimental results}
+
+\begin{frame}{Permuted MNIST}
+  % TODO: comparison with Fig. 2 of the paper
+\end{frame}
+
+\begin{frame}{Random-label MNIST}
+  % TODO: eta_gamma = 0.1 fails (47.5%); eta_gamma = 0.015 reaches 67.8% vs 53.9% for Hard Reset
+\end{frame}
+
+\begin{frame}{Sensitivity to $\eta_\gamma$}
+  % TODO: sweep of eta_gamma and K
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Innovation}
+
+\begin{frame}{Advantages and limitations of Soft Reset}
+  % TODO: learns when and how much to reset, without the boundaries; but two backward passes
+  % per batch and sensitive to eta_gamma
+\end{frame}
+
+\begin{frame}{One-backward Soft Reset}
+  % TODO: closed-form reset strength, Algorithm 2
+\end{frame}
+
+\begin{frame}{Same accuracy, 2.5 times faster}
+  % TODO: 67.2% vs 66.8%, 50 vs 127 minutes per run
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+
+\begin{frame}{Conclusion}
+  % TODO: what we retain, next steps (CIFAR-10, partially random labels)
+\end{frame}
+
+\end{document}
