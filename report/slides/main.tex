@@ -9,6 +9,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{appendixnumberbeamer}  % the backup frames are not counted in the numbering
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, shapes.geometric}
 
@@ -35,29 +36,9 @@
 % ---------------------------------------------------------------------------
 \section{Introduction}
 
-\begin{frame}{Standard setting: SGD on a stationary distribution}
-  Examples $(x, y)$ drawn i.i.d.\ from \alert{one fixed distribution} $p(x, y)$.
-  \begin{itemize}
-    \item Loss of the parameters $\theta \in \mathbb{R}^D$, with $\ell$ the cross-entropy:
-      \[
-        \mathcal{L}(\theta) = \mathbb{E}_{(x, y) \sim p}\bigl[\ell(\theta; x, y)\bigr]
-      \]
-    \item SGD: at each step, a random minibatch of $B$ examples
-      \[
-        \theta_{t+1} = \theta_t - \alpha \, \nabla_\theta \hat{\mathcal{L}}(\theta_t),
-        \qquad
-        \hat{\mathcal{L}}(\theta) = \frac{1}{B} \sum_{i=1}^{B} \ell(\theta; x^i, y^i)
-      \]
-    \item A single target $\theta^\star = \arg\min_\theta \mathcal{L}(\theta)$, towards which SGD
-      converges
-  \end{itemize}
-  \pause
-  \alert{Assumption}: all the data come from the same $p$. It breaks in continual learning,
-  reinforcement learning, or when the inputs of a deployed model shift.
-\end{frame}
-
 \begin{frame}{Online learning on a non-stationary stream}
-  The data arrive one minibatch at a time, from a distribution that may change:
+  \textbf{Goal}: train a neural network to \alert{classify online}.\\
+  SGD assumes one fixed distribution $p$; here, the data come from a $p_t$ that may \alert{drift}:
   \begin{center}
     \begin{tikzpicture}[
         batch/.style={draw, rounded corners=2pt, minimum width=10mm, minimum height=6mm,
@@ -69,7 +50,7 @@
       }
       \node at (3, 0) {$\cdots$};
       \node at (7.3, 0) {$\cdots$};
-      \draw[arr, gray] (-0.5, 0.55) -- node[above, font=\footnotesize] {time} (7.5, 0.55);
+      \draw[arr, gray] (-0.5, 0.5) -- (7.5, 0.5) node[right, font=\footnotesize] {time};
     \end{tikzpicture}
   \end{center}
   \vspace{-2mm}
@@ -78,7 +59,8 @@
     \qquad x_t^i \in \mathbb{R}^L, \quad y_t^i \in \{1, \dots, K\}
   \]
   \pause
-  \alert{Online SGD}: from $\theta_0 \sim p_{\text{init}}$, one update per batch
+  \alert{Online SGD}: from $\theta_0 \sim p_{\text{init}}$, one update per batch, with $\ell$ the
+  cross-entropy
   \[
     \theta_{t+1} = \theta_t - \alpha \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\theta_t),
     \qquad
@@ -312,6 +294,73 @@
 
 \begin{frame}{Conclusion}
   % TODO: what we retain, next steps (CIFAR-10, partially random labels)
+\end{frame}
+
+% ---------------------------------------------------------------------------
+% Short version: the three first frames of the introduction merged into one, if time is short.
+\appendix
+\metroset{sectionpage=none, progressbar=none}  % the progress bar fails after \appendix
+\section{Short version}
+
+\begin{frame}{Online learning on a non-stationary stream}
+  The minibatches come from a distribution $p_t$ that may \alert{drift}, not from one fixed $p$:
+
+  \smallskip
+  {\centering
+    \begin{tikzpicture}[
+        batch/.style={draw, rounded corners=2pt, minimum width=10mm, minimum height=6mm,
+                      font=\small},
+        arr/.style={-{Stealth[length=2mm]}}]
+      \foreach \x/\lab/\dist in {0/1/1, 1.5/2/2, 4.5/t/t, 6/t+1/t+1} {
+        \node[batch] at (\x, 0) {$\mathcal{B}_{\lab}$};
+        \node[font=\footnotesize, text=gray] at (\x, -0.6) {$\sim p_{\dist}$};
+      }
+      \node at (3, 0) {$\cdots$};
+      \node at (7.3, 0) {$\cdots$};
+      \draw[arr, gray] (-0.5, 0.5) -- (7.5, 0.5) node[right, font=\footnotesize] {time};
+    \end{tikzpicture}\par}
+  \pause
+  \alert{Online SGD}: one update per batch,
+  $\theta_{t+1} = \theta_t - \alpha \, \nabla_\theta \hat{\mathcal{L}}_{t+1}(\theta_t)$.
+  \pause
+
+  \medskip
+  \begin{columns}[T]
+    \begin{column}{0.47\textwidth}
+      \centering
+      \textbf{Stationary}, $p_t = p$: fixed target $\theta^\star$
+
+      \begin{tikzpicture}[scale=0.85, arr/.style={-{Stealth[length=1.6mm]}}, font=\footnotesize]
+        \foreach \name/\x/\y/\lab in {a/0/0/0, b/1/0.45/1, c/2/0.65/2} {
+          \fill (\x, \y) circle (1.5pt) coordinate (\name);
+          \node[below] at (\x, \y) {$\theta_{\lab}$};
+        }
+        \node[star, star points=5, fill=mLightBrown, inner sep=1.6pt] (s) at (3.1, 0.75) {};
+        \node[above] at (s.north) {$\theta^\star$};
+        \draw[arr] (a) -- (b);
+        \draw[arr] (b) -- (c);
+        \draw[arr] (c) -- (s);
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \centering
+      \textbf{Non-stationary}: moving target $\theta_t^\star$
+
+      \begin{tikzpicture}[scale=0.85, arr/.style={-{Stealth[length=1.6mm]}}, font=\footnotesize]
+        \foreach \name/\x/\y/\lab in {s1/0.9/0.65/1, s2/2.0/0.05/2, s3/3.1/0.65/3} {
+          \node[star, star points=5, fill=mLightBrown, inner sep=1.6pt] (\name) at (\x, \y) {};
+        }
+        \node[above] at (s1.north) {$\theta_1^\star$};
+        \node[below] at (s2.south) {$\theta_2^\star$};
+        \node[above] at (s3.north) {$\theta_3^\star$};
+        \fill (0, 0) circle (1.5pt);
+        \node[below] at (0, 0) {$\theta_0$};
+        \draw[arr] plot[smooth, tension=0.7] coordinates
+          {(0, 0) (0.6, 0.45) (1.2, 0.45) (1.75, 0.15) (2.4, 0.2) (2.95, 0.55)};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  In our benchmarks, $p_t$ is piecewise constant: a sequence of \alert{tasks}.
 \end{frame}
 
 \end{document}
