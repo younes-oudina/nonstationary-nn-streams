@@ -249,29 +249,6 @@
   $\theta_{t+1} = \tilde{\theta}_t - \alpha_t \nabla_\theta \hat{\mathcal{L}}_{t+1}(\tilde{\theta}_t)$.
 \end{frame}
 
-\begin{frame}{Soft Reset, one online step on the batch $(x_{t+1}, y_{t+1})$}
-  \small
-  \begin{tabbing}
-    \hspace{1.5em}\=\hspace{1.5em}\=\kill
-    \textbf{Input:} current parameters $\theta_t$, initial parameters $\theta_0$; hyperparameters
-    $\alpha$, $s$, $\eta_\gamma$, $K_\gamma$, $K_\theta$, $\lambda$ \\[2pt]
-    \textit{1. Estimate the drift} \\
-    \> $\gamma \gets 1$ \` start from ``nothing has changed'' \\
-    \> \textbf{for} $k = 1, \dots, K_\gamma$: \\
-    \> \> $\gamma \gets \mathrm{clip}_{[0, 1]}\bigl(\gamma + \eta_\gamma \nabla_\gamma
-          \log q_t(y_{t+1} \mid x_{t+1}, \gamma)\bigr)$ \` ascent on the likelihood \\
-    \> $\gamma_t \gets \gamma$ \\[2pt]
-    \textit{2. Update the parameters} \\
-    \> $\tilde{\theta}_t \gets \gamma_t \theta_t + (1 - \gamma_t)\,\theta_0$ \` new starting point (partial reset) \\
-    \> $\alpha_t \gets \alpha\bigl(\gamma_t^2 + (1 - \gamma_t^2)/s^2\bigr)$ \` larger step after a drift \\
-    \> $\theta \gets \tilde{\theta}_t$; \textbf{for} $k = 1, \dots, K_\theta$: \\
-    \> \> $\theta \gets \theta - \alpha_t \nabla_\theta \bigl[\hat{\mathcal{L}}_{t+1}(\theta)
-          + \frac{\lambda \alpha}{2 \alpha_t} \lVert \theta - \tilde{\theta}_t \rVert^2\bigr]$
-          \` $K_\theta = 1$: SGD step from $\tilde{\theta}_t$ \\
-    \textbf{Output:} $\theta_{t+1} \gets \theta$
-  \end{tabbing}
-\end{frame}
-
 % ---------------------------------------------------------------------------
 \section{Experimental setup}
 
@@ -337,6 +314,31 @@
 % Appendix: backup frames, not counted in the numbering.
 \appendix
 \metroset{sectionpage=none, progressbar=none}  % the progress bar fails after \appendix
+\section{Algorithm}
+
+\begin{frame}{Soft Reset, one online step on the batch $(x_{t+1}, y_{t+1})$}
+  \small
+  \begin{tabbing}
+    \hspace{1.5em}\=\hspace{1.5em}\=\kill
+    \textbf{Input:} current parameters $\theta_t$, initial parameters $\theta_0$; hyperparameters
+    $\alpha$, $s$, $\eta_\gamma$, $K_\gamma$, $K_\theta$, $\lambda$ \\[2pt]
+    \textit{1. Estimate the drift} \\
+    \> $\gamma \gets 1$ \` start from ``nothing has changed'' \\
+    \> \textbf{for} $k = 1, \dots, K_\gamma$: \\
+    \> \> $\gamma \gets \mathrm{clip}_{[0, 1]}\bigl(\gamma + \eta_\gamma \nabla_\gamma
+          \log q_t(y_{t+1} \mid x_{t+1}, \gamma)\bigr)$ \` ascent on the likelihood \\
+    \> $\gamma_t \gets \gamma$ \\[2pt]
+    \textit{2. Update the parameters} \\
+    \> $\tilde{\theta}_t \gets \gamma_t \theta_t + (1 - \gamma_t)\,\theta_0$ \` new starting point (partial reset) \\
+    \> $\alpha_t \gets \alpha\bigl(\gamma_t^2 + (1 - \gamma_t^2)/s^2\bigr)$ \` larger step after a drift \\
+    \> $\theta \gets \tilde{\theta}_t$; \textbf{for} $k = 1, \dots, K_\theta$: \\
+    \> \> $\theta \gets \theta - \alpha_t \nabla_\theta \bigl[\hat{\mathcal{L}}_{t+1}(\theta)
+          + \frac{\lambda \alpha}{2 \alpha_t} \lVert \theta - \tilde{\theta}_t \rVert^2\bigr]$
+          \` $K_\theta = 1$: SGD step from $\tilde{\theta}_t$ \\
+    \textbf{Output:} $\theta_{t+1} \gets \theta$
+  \end{tabbing}
+\end{frame}
+
 % ---------------------------------------------------------------------------
 % Soft Resets in detail: the Bayesian model and the update of the belief, cut from the talk.
 \section{Soft Resets, details}
