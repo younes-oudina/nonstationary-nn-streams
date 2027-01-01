@@ -67,23 +67,18 @@ def intro_plasticity() -> None:
     plt.close(fig)
 
 
-CIFAR10_CLASSES = ("airplane", "automobile", "bird", "cat", "deer",
-                   "dog", "frog", "horse", "ship", "truck")
-
-
 def benchmark_examples() -> None:
     """Fig. of Section 4: one image of each benchmark in the first three tasks of its stream.
 
     The streams are those of the runs (configs, seed 0). Permuted MNIST changes the pixels and
-    keeps the label; the random-label benchmarks keep the image and draw a new label.
+    keeps the label; random-label MNIST keeps the image and draws a new label.
     """
     from softresets.data.build import build_stream
 
     tasks = (0, 1, 2)
     permuted = build_stream(REPO / "configs/permuted_mnist.yaml", seed=0, download=False)
     mnist = build_stream(REPO / "configs/random_label_mnist.yaml", seed=0, download=False)
-    cifar = build_stream(REPO / "configs/random_label_cifar10.yaml", seed=0, download=False)
-    i_mnist, i_cifar = 0, 3  # a "7" and an airplane, whose random labels differ from the true one
+    i_mnist = 0  # a "7", whose random labels differ from the true one
 
     def gray(x):
         return x.reshape(-1, x.shape[-1]) if x.ndim == 3 else x.reshape(28, 28)
@@ -96,12 +91,8 @@ def benchmark_examples() -> None:
         ("Random-label\nMNIST",
          [(mnist.x[i_mnist, 0], f"class {int(mnist.y[i_mnist])}")]
          + [(mnist.x[i_mnist, 0], f"label {int(mnist.labels(k)[i_mnist])}") for k in tasks]),
-        ("Random-label\nCIFAR-10",
-         [(cifar.x[i_cifar].permute(1, 2, 0), CIFAR10_CLASSES[int(cifar.y[i_cifar])])]
-         + [(cifar.x[i_cifar].permute(1, 2, 0), CIFAR10_CLASSES[int(cifar.labels(k)[i_cifar])])
-            for k in tasks]),
     ]
-    fig, axes = plt.subplots(3, 4, figsize=(5.0, 4.1),
+    fig, axes = plt.subplots(2, 4, figsize=(5.0, 2.85),
                              gridspec_kw={"wspace": 0.15, "hspace": 0.45})
     for r, (name, cells) in enumerate(rows):
         for c, (image, label) in enumerate(cells):

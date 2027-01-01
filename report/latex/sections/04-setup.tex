@@ -11,16 +11,14 @@ batches of task 1, then, without being told, those of task 2, and so on
     what can be reused.
   \item \emph{Random-label MNIST}: each task draws new random labels; the ``7'' is labelled 3, then
     5, then 2. Nothing can be reused: it tests plasticity alone.
-  \item \emph{Random-label CIFAR-10}: the same on colour images and longer tasks. It tests the
-    memorisation of harder data.
 \end{itemize}
 
 \begin{figure}[ht]
   \centering
   \includegraphics[width=0.72\linewidth]{report/benchmark-examples.pdf}
   \caption{One image of each benchmark in the first three tasks of its stream (seed 0). Permuted
-    MNIST changes the pixels and keeps the label; the random-label benchmarks keep the image and
-    change the label. Random-label images are cropped as in Table~\ref{tab:benchmarks}.}
+    MNIST changes the pixels and keeps the label; random-label MNIST keeps the image and changes the
+    label. Random-label images are cropped as in Table~\ref{tab:benchmarks}.}
   \label{fig:benchmarks}
 \end{figure}
 
@@ -28,24 +26,23 @@ batches of task 1, then, without being told, those of task 2, and so on
   \centering
   \caption{Benchmarks and networks. All the benchmarks have 200 tasks on 10{,}000 images of the
     test split$^\dagger$, and the crops are drawn once per image$^\dagger$. The networks are MLPs
-    with four hidden layers of 256 ReLU units and no normalisation (App.~D.1). The epochs of
-    App.~D.1 (400 for MNIST, 70 for CIFAR-10) contradict its Fig.~4, which we follow; we also ran
+    with four hidden layers of 256 ReLU units and no normalisation (App.~D.1). The 400 epochs of
+    App.~D.1 for random-label MNIST contradict its Fig.~4, which we follow; we also ran
     random-label MNIST with 400 epochs and the PyTorch initialisation. $^\dagger$: not stated in
     the paper.}
   \label{tab:benchmarks}
-  \begin{tabular}{llll}
+  \begin{tabular}{lll}
     \toprule
-                     & Permuted MNIST & Random-label MNIST            & Random-label CIFAR-10 \\
+                     & Permuted MNIST & Random-label MNIST \\
     \midrule
-    Input            & $28 \times 28$ & $24 \times 24$ crop           & $3 \times 28 \times 28$ crop \\
-    MLP              & $784 \to 4 \times 256 \to 10$ & $576 \to 4 \times 256 \to 10$
-                     & $2352 \to 4 \times 256 \to 10$ \\
-    Parameters       & 400{,}906      & 347{,}658                     & 802{,}314 \\
+    Input            & $28 \times 28$ & $24 \times 24$ crop \\
+    MLP              & $784 \to 4 \times 256 \to 10$ & $576 \to 4 \times 256 \to 10$ \\
+    Parameters       & 400{,}906      & 347{,}658 \\
     \midrule
-    Batch size       & 16             & 128                           & 128 \\
-    Epochs per task  & 1              & 70                            & 400 \\
-    Batches per task & 625            & 5{,}530                       & 31{,}600 \\
-    Initialisation   & PyTorch$^\dagger$ & LeCun$^\dagger$            & PyTorch$^\dagger$ \\
+    Batch size       & 16             & 128 \\
+    Epochs per task  & 1              & 70 \\
+    Batches per task & 625            & 5{,}530 \\
+    Initialisation   & PyTorch$^\dagger$ & LeCun$^\dagger$ \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -86,4 +83,4 @@ Random-label MNIST runs on the GPUs of the Télécom Paris cluster, where a 200-
 Reset takes about two hours on a P100. Permuted MNIST, much shorter, runs on the CPU of an Apple
 laptop.
 
-% TODO: Soft Reset Proximal, and the random-label CIFAR-10 results, once the runs are done.
+% TODO: Soft Reset Proximal, once the runs are done.
