@@ -1,0 +1,167 @@
+\section{Experimental results}
+\begin{frame}{Permuted MNIST}
+  Can the network reuse information after a new pixel permutation?
+  \medskip
+  \begin{columns}[c]
+    \begin{column}{.53\textwidth}
+      \includegraphics[width=\linewidth]{slides/permuted.pdf}
+      \sourceplot
+    \end{column}
+    \begin{column}{.45\textwidth}
+      \small
+      \textbf{Mean online accuracy (\%)}\par
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        Method & All tasks & Last 20\\
+        \midrule
+        \key{sgd} SGD & \textbf{82.25} & 80.60\\
+        \key{soft} Soft Reset & 82.04 & \textbf{82.32}\\
+        \key{hard} Hard Reset & 59.18 & 59.33\\
+        \bottomrule
+      \end{tabular}
+      \medskip
+
+      Soft Reset ($\eta_\gamma=0.1$) stays near 82\% while SGD gradually loses ground.
+    \end{column}
+  \end{columns}
+  
+  Figure~2 puts Soft Reset near 82\% too, but Hard Reset near 71\%, above our 59\%.
+\end{frame}
+
+\begin{frame}{Random-label MNIST}
+  How well can each method learn a fresh set of labels?
+  \smallskip
+  \begin{columns}[c]
+    \begin{column}{.54\textwidth}
+      \includegraphics[width=\linewidth]{slides/random.pdf}
+      \sourceplot
+    \end{column}
+    \begin{column}{.44\textwidth}
+      \small
+      \textbf{200 tasks, seeds 0--2}\par
+      \begin{tabular}{@{}lr@{}}
+        \toprule
+        Method & Accuracy\\
+        \midrule
+        \key{soft} Soft Reset $(0.015)$ & \textbf{67.82\%}\\
+        \key{one} L2 Init & 60.28\%\\
+        \key{hard} Hard Reset & 53.90\%\\
+        \key{initial} Soft Reset $(0.1)$ & 47.53\%\\
+        \key{sgd} Online SGD & 11.13\%\\
+        \bottomrule
+      \end{tabular}
+      \smallskip
+
+      {\footnotesize Both Soft Reset runs use $K_\gamma=1$. Parentheses give $\eta_\gamma$.\par}
+    \end{column}
+  \end{columns}
+  \pause
+  Tuned Soft Reset leads Hard Reset by \alert{13.9 points} and L2 Init by \alert{7.5 points}.
+\end{frame}
+
+\begin{frame}{Sensitivity to the retention learning rate}
+  \textbf{Limitation 1.} The choice of $\eta_\gamma$ can reverse the ranking.
+  \begin{columns}[T]
+    \begin{column}{.52\textwidth}
+      \textbf{20-task sweep} \quad $K_\gamma=1$\par
+      \includegraphics[width=.96\linewidth]{slides/sensitivity.pdf}
+      {\scriptsize Error bars show one sample SD across seeds 0--2.\par}
+    \end{column}
+    \begin{column}{.45\textwidth}
+      \uncover<2->{%
+      \textbf{200-task follow-up}\par
+      \small
+      \begin{tabular}{@{}rrr@{}}
+        \toprule
+        $K_\gamma$ & $\eta_\gamma$ & Online accuracy\\
+        \midrule
+        1 & 0.014 & 65.52\%\\
+        1 & 0.015 & \textbf{67.82\%}\\
+        \midrule
+        5 & 0.003 & 64.89\%\\
+        5 & 0.005 & 53.24\%\\
+        \bottomrule
+      \end{tabular}
+      \smallskip
+
+      Same seeds as the sweep. The long runs test whether the gain lasts.\par}
+    \end{column}
+  \end{columns}
+  \uncover<2->{One well-tuned step beats five here. Can we also reduce the cost of that step?}
+\end{frame}
+
+\section{Innovation}
+\begin{frame}{Deriving one-backward Soft Reset}
+  \setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+  \textbf{Limitation 2.} The original uses two backward passes even for $K_\gamma=1$.
+
+  Remove the noise, fix $s=1$ and compute \alert{one gradient} per batch.
+  For each tensor,
+  \[
+    g_t=\nabla_\theta\hat{\mathcal L}_{t+1}(\theta_t),
+    \qquad d_t=\theta_t-\theta_0.
+  \]
+  
+  \pause Vary $\gamma$ for one tensor and hold all the others fixed.
+  \[
+    \left.\frac{\partial}{\partial\gamma}
+      \hat{\mathcal L}_{t+1}(\theta_0+\gamma d_t)\right|_{\gamma=1}
+      =g_t^\top d_t.
+  \]
+  
+  One clipped step from $\gamma=1$ gives the reset strength $\lambda_t=1-\gamma_t$.
+  \[
+    \lambda_t=\min\{1,\eta_\gamma[g_t^\top d_t]_+\},\qquad
+    \theta_{t+1}=\theta_t-\textcolor{sgd}{\alpha g_t}-\textcolor{one}{\lambda_t d_t}.
+  \]
+  If $g_t^\top d_t\leq0$, we take a plain SGD step. Otherwise we also pull towards $\theta_0$.
+\end{frame}
+
+\begin{frame}{One-backward Soft Reset saves time on every seed}
+    \textbf{Random-label MNIST} \quad 200 tasks, paired seeds 1--3
+    \medskip
+    \begin{columns}[c]
+      \begin{column}{.52\textwidth}
+        \includegraphics[width=\linewidth]{slides/elapsed.pdf}
+        {\scriptsize P100 elapsed time, including checkpointing and excluding queue time.\par}
+      \end{column}
+      \begin{column}{.46\textwidth}
+        \small
+        \begin{tabular}{@{}lrr@{}}
+          \toprule
+          Method & Accuracy & Minutes\\
+          \midrule
+          \key{soft} Original & 66.79\% & 127.21\\
+          \key{one} One-backward & 67.15\% & 50.44\\
+          \bottomrule
+        \end{tabular}
+        \medskip
+
+        \alert{$2.52\times$ faster} on average.
+        \smallskip
+
+        The one-backward method saved time on all three seeds.
+      \end{column}
+    \end{columns}
+\end{frame}
+
+\section{Conclusion}
+\begin{frame}{Conclusion}
+  \textbf{What did we reproduce?}
+
+  On random-label MNIST, tuned Soft Reset beats Hard Reset on all three seeds.
+  We recover the ordering and approximate gap in Figure~2.
+  \smallskip
+
+  \textbf{What did we change?}
+
+  One gradient now controls both the reset and the SGD step. Mean elapsed time
+  falls from \alert{127 to 50 minutes}. Three seeds cannot establish equal accuracy.
+  \pause
+  \smallskip
+
+  \textbf{What would we test next?}
+
+  Change only a fraction of the labels at each boundary. Compare our adaptive
+  reset with a fixed pull towards initialisation on fresh seeds.
+\end{frame}

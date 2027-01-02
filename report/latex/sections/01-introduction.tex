@@ -75,7 +75,7 @@ values, and needs to know when the tasks change:
 It restores plasticity, but it throws away all the knowledge of the previous tasks, even the part
 that would transfer, and the task boundaries are rarely known in practice. L2 Init
 \citep{kumar2023maintaining} lies at the other extreme. Adding the penalty
-$\frac{\lambda}{2} \lVert \theta - \theta_0 \rVert^2$ to the loss keeps the parameters close to
+$\lambda \lVert \theta - \theta_0 \rVert^2$ to the loss keeps the parameters close to
 their initialisation, where the network is known to learn easily, and so preserves its plasticity.
 
 These methods do not learn $\gamma_t$. The problem studied in this report is how to choose
@@ -98,14 +98,15 @@ automatic reset when they change. One coefficient $\gamma_t$ is learned per laye
 the weights and the biases.
 
 \paragraph{This report.}
-We re-implement Soft Reset and the baselines Online SGD, Hard Reset and L2 Init in PyTorch, and
-reproduce the permuted MNIST and random-label MNIST experiments of Fig.~2 of the paper, over 200
-tasks and three seeds. Online SGD loses its plasticity on both benchmarks, and Soft Reset reaches
-the accuracy of the paper on permuted MNIST. On random-label MNIST, the ordering reported by the
-authors, with Soft Reset above Hard Reset, only appears after tuning the learning rate of
-$\gamma_t$: with $\eta_\gamma = 0.015$ instead of the value $0.1$ that we first took from the
-paper, Soft Reset reaches 67.8\% of online accuracy against 53.9\% for Hard Reset.
-% TODO: one sentence on the extension, once it is chosen.
-Section~\ref{sec:method} presents the method, Section~\ref{sec:extension} our extension,
-Section~\ref{sec:setup} the experimental setup, and Section~\ref{sec:results} the results and
-their comparison with the paper.
+We re-implement Soft Reset, online SGD, Hard Reset and L2 Init in PyTorch.
+We study the first two panels of Figure~2 of \citet{galashov2024soft} over 200 tasks and
+three seeds. On permuted MNIST, online SGD and Soft Reset both average about 82\% online
+accuracy. On random-label MNIST, tuning the learning rate of $\gamma_t$ changes the
+ordering of the methods. Soft Reset reaches 67.8\% against 53.9\% for Hard Reset.
+We then ask whether a single gradient can serve both to estimate the drift and to
+update the network. On matched streams, our variant takes 50 minutes per run on average,
+compared with 127 minutes for the original method.
+
+Section~\ref{sec:method} presents Soft Reset and Section~\ref{sec:extension} derives
+our variant. Sections~\ref{sec:setup} and~\ref{sec:results} describe the experiments
+and compare our findings with the paper.

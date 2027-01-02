@@ -1,0 +1,50 @@
+\subsection{Bayesian Soft Reset on random-label MNIST}
+\label{sec:bayes}
+
+\paragraph{Learning the uncertainty.}
+We also implemented Algorithm~2 of \citet{galashov2024soft}.
+Each scalar weight or bias has a posterior mean $\mu_i$, standard deviation
+$\sigma_i$ and retention $\gamma_i$. We initialise the means at the network
+weights and set $\sigma_i=0.9\sigma_0$, with $\sigma_0=0.05/\sqrt{256}$.
+The Bayesian prior has mean zero. For old variance $v_i=\sigma_i^2$, the
+look-ahead Gaussian has mean $c_i=\gamma_i\mu_i$ and variance
+$V_i=\gamma_i^2v_i+(1-\gamma_i^2)\sigma_0^2$.
+
+For each batch we estimate retention in ten steps and then take ten steps on the
+posterior $q=\prod_i q_i$. Our implementation uses a variance-weighted version of
+Eq.~\eqref{eq:kl}, with $v_i$ fixed during the posterior update,
+\[
+  \mathbb{E}_{\theta\sim q}\big[\hat{\mathcal L}_{t+1}(\theta)\big]
+  +\beta\sum_i v_i\,\mathrm{KL}\!\left(q_i\,\|\,\mathcal N(c_i,V_i)\right).
+\]
+We use one sample per step, learning rates 0.1 for the mean and 0.01 for the
+standard deviation, a floor of $10^{-6}$ on $\sigma_i$ and $\beta=0.01$.
+Online predictions use the posterior mean.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{report/bayesian.pdf}
+\caption{Bayesian diagnostics on seeds 0--2. (a) Mean and one sample SD.
+The dashed line marks the scheduled rate change. The scheduled runs end at task 10.
+(b) Task 6 results after restarting from each seed's task 3 posterior.
+Dots represent seeds and horizontal bars mark means.}
+\label{fig:bayes}
+\end{figure}
+
+\paragraph{What collapsed?}
+With $\eta_\gamma=0.01$, accuracy fell from 86.75\% on task 3 to 15.66\% on task 6,
+then averaged 10.13\% on tasks 7--20. Some variances reached $10^{-12}$,
+yet the largest recorded variance rose from 0.088 on task 3 to 0.549 on task 4.
+Mean retention across logged tensors exceeded 0.999 on both tasks.
+These extremes do not establish that the posterior as a whole became overconfident.
+Restoring initial variances before task 4 gave 12.01\% on task 6.
+Increasing $\beta$ to 0.1 instead gave 24.09\%. Neither intervention sustained learning.
+
+\paragraph{Can the retention rate prevent the decline?}
+Raising $\eta_\gamma$ from 0.01 to 0.1 at task 4 raised mean accuracy over tasks
+4--10 from 22.76\% to 80.62\%. Over tasks 1--10 the schedule achieved
+$82.75\pm0.62$\% versus $42.26\pm2.70$\% at 0.01.
+Starting at 0.1 failed numerically on seed 1 and ended below 14\% on the other
+two seeds. A fixed rate of 0.05 achieved 86.28\% over six tasks on seed 0.
+The schedule uses a known boundary chosen after observing the failure.
+Neither test establishes a 200-task Bayesian reproduction.

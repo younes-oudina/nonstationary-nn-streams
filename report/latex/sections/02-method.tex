@@ -137,7 +137,10 @@ changed'', $K$ steps of size $\eta_\gamma$ are taken:
   \label{eq:gamma-ascent}
 \end{equation}
 each step being clipped to $[0, 1]$, and $\gamma_t = \gamma_{t,K}$. The values of $s$, $K$ and $\eta_\gamma$ are
-given in Section~\ref{sec:setup}.
+given in Section~\ref{sec:setup}. In the implementation, each step uses one draw of
+$\epsilon$ and differentiates the batch cross-entropy at the sampled weights. This
+approximates the predictive integral with one sample. The resulting gradient is
+generally biased for the gradient of the log predictive likelihood.
 
 \subsection{Updating the parameters}
 \label{sec:parameter-update}

@@ -1,0 +1,122 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage{lmodern,xcolor,amsmath}
+\renewcommand{\familydefault}{\sfdefault}
+\definecolor{ink}{HTML}{23373B}
+\definecolor{violet}{HTML}{573CB7}
+\definecolor{teal}{HTML}{006C65}
+\newcommand{\topline}[1]{{\small\bfseries SOFT RESET \quad / \quad ADAM CHGOUR \hfill #1}\par
+{\color{teal}\hrule height 1pt}\vspace{2mm}}
+\newcommand{\slide}[3]{\par\medskip{\large\bfseries #1 \quad #2\hfill\textcolor{violet}{#3}}\par}
+\newcommand{\cue}[1]{\par{\small\color{teal}\bfseries #1}\par}
+\newcommand{\qa}[2]{\par\textbf{#1}\par #2\par}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\linespread{1.08}
+\begin{document}
+\color{ink}
+\topline{SPEAKING SCRIPT \quad 1 / 2}
+{\LARGE\bfseries Can Soft Reset beat a full restart?}
+
+{\small Younes covers slides 1--6 in seven minutes. Your part runs from 7:00 to 12:35.
+Teal lines are stage directions. Page numbers refer to the animated PDF.}
+
+\slide{07}{Permuted MNIST}{7:00--7:40}
+\cue{Take over at Experimental results, page 20. Advance to page 21.}
+
+Thanks, Younes. Let's start with the pixel permutations. The blue and purple curves average about 82 percent. But look at the last twenty tasks. SGD loses ground while Soft Reset stays near 82 percent.
+
+The orange line shows the cost of starting over. Hard Reset gets only 59 percent here. The paper reports roughly 71 percent, so this is one discrepancy we haven't explained.
+
+\slide{08}{Random-label MNIST}{7:40--8:40}
+\cue{Page 22. Start with blue, then point to orange and green.}
+
+Now we keep the images fixed and change the labels. Online SGD, in blue, quickly falls to chance. Hard Reset, in orange, starts over at every boundary and averages 54 percent.
+
+L2 Init, in green, does something simpler. It pulls the weights towards initialisation with a fixed regularisation strength. It reaches 60 percent without knowing when tasks change.
+
+\cue{Point to grey, then purple.}
+
+Our first Soft Reset run actually did worse than both, at 48 percent. We changed only the learning rate for gamma, from 0.1 to 0.015. That's the purple curve, at almost 68 percent.
+
+\cue{Click to page 23.}
+
+That's seven and a half points above L2 Init and almost fourteen above Hard Reset. The second gap is close to Figure 2, although our absolute scores are higher.
+
+\slide{09}{Why did the ranking change?}{8:40--9:40}
+\cue{Page 24. Point to the peak and the dashed line.}
+
+We kept the SGD rate for the network fixed at zero point one. We varied how far gamma could move in response to each batch.
+
+Each purple point averages twenty tasks across three seeds. The dashed line is Hard Reset. Of twelve rates, zero point zero one five gave the best average.
+
+\cue{Click to page 25. Point to the last two rows.}
+
+Could we avoid tuning by taking more steps? With five steps, increasing the rate from 0.003 to 0.005 cost almost twelve points over two hundred tasks. We reused the screening seeds, so we still need fresh seeds to test generalisation.
+
+\newpage
+\topline{SPEAKING SCRIPT \quad 2 / 2}
+{\LARGE\bfseries Our contribution}
+
+\slide{10}{One gradient for two decisions}{9:40--10:55}
+\cue{Advance past Innovation, page 26, to page 27.}
+
+Original Soft Reset uses two backward passes. The first estimates how much to reset. The second computes a new gradient after the reset to train the network.
+
+We asked whether one gradient could do both jobs. We removed the sampling noise, set $s$ to one to keep the learning rate fixed, and computed the gradient at the current weights.
+
+\cue{Click to page 28. Trace the dot product, then the green term.}
+
+Galashov and colleagues already use this dot product in their linearisation. It compares the gradient with the displacement from initialisation. A positive value means a small move back would reduce the loss. We scale that value and clip it between zero and one.
+
+Remember L2 Init on slide eight? Here the green pull adapts to each tensor and batch. Our contribution is to reuse that same gradient for the blue SGD step, saving a backward pass.
+
+\slide{11}{Accuracy and elapsed time}{10:55--11:40}
+\cue{Click to page 29. Point to the purple and green bars for each seed.}
+
+Each pair compares the original method in purple with ours in green on the same stream. We used seeds one to three here. Replacing seed zero with seed three explains why the original average shifts from 67.82 to 66.79 percent.
+
+Both averaged around 67 percent. We saved time on every seed. On a P100, a run took about 127 minutes with the original method and 50 minutes with ours. That's a two-and-a-half-fold speedup for our implementation, including checkpointing.
+
+\slide{12}{Conclusion}{11:40--12:35}
+\cue{Advance past the Conclusion divider, page 30, to page 31.}
+
+Soft Reset beat a restart that knew the task boundaries, but only after we tuned the retention rate.
+
+Reusing one gradient saved about 77 minutes per run. The mean accuracies were close, although three seeds are too few to establish equivalence.
+
+\cue{Click to page 32. Stop here and leave this slide visible.}
+
+Do we need to adapt the reset on every batch? We'd compare it with a fixed pull of the same average strength on fresh seeds, varying the fraction of labels that change.
+
+Thank you. We're happy to take questions.
+\newpage
+\topline{REHEARSAL AND QUESTIONS \quad BACKUP ONLY}
+{\LARGE\bfseries Keep the talk under 13 minutes}
+
+\cue{Clock targets include section dividers and clicks.}
+\begin{tabular}{@{}lll@{}}
+0:00--3:00 & Younes & Title, online learning, plasticity and reset intuition\\
+3:00--5:45 & Younes & Loss animation and optimisation\\
+5:45--7:00 & Younes & Benchmarks, baselines and metric\\
+7:00--9:40 & Adam & Reproduction and rate sensitivity\\
+9:40--11:40 & Adam & Derivation and measured speedup\\
+11:40--12:35 & Adam & Conclusions and next experiment\\
+12:35--13:00 & Both & Buffer\\
+\end{tabular}
+
+\cue{If the handoff comes late}
+On slide 7 give only the averages and the Hard Reset discrepancy. On slide 9 reveal the table and say
+\emph{One tuned step beat five. Changing the five-step rate cost nearly twelve points.}
+Keep the derivation on slide 10 and the timing chart on slide 11.
+
+\cue{Appendix shortcuts in the animated PDF}
+{\small 33 divider \quad 34 algorithm \quad 35--36 Bayesian model and updates\\
+37--44 extended introduction \quad 45--48 Hard Reset \quad 49 setup and metric}
+\cue{Likely questions}
+\qa{Why does a positive dot product mean we should pull back?}{The directional derivative along $-d$ is $-g^\top d$. A negative value predicts a local decrease. Clipping limits the reset fraction. It cannot guarantee that a finite move improves the loss.}
+\qa{Why is the speedup larger than two?}{The original implementation also samples noisy weights, runs a functional model evaluation and handles checkpointing differently. We measured the full jobs on different P100 allocations. We cannot isolate the contribution of any one operation.}
+\qa{Is the method just L2 Init?}{The pull has the same form. L2 Init uses a fixed strength, whereas our coefficient depends on the tensor and current batch. A matched fixed-strength control is still needed.}
+\qa{Why different seeds?}{Seed 0 was used for initial one-backward screening. We compared three candidate rates on the first 20 tasks of seeds 1--3, then reused those seeds. They were not fully held out.}
+\qa{What did you fail to reproduce?}{On permuted MNIST, Hard Reset was around 59\%, versus about 71\% in Figure 2. On CIFAR-10 the 70-epoch comparison reversed the ranking, and Hard Reset failed numerically at 400 epochs. The Bayesian schedule used a known boundary and ran for only ten tasks.}
+\end{document}

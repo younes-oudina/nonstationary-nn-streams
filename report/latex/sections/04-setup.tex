@@ -2,60 +2,60 @@
 \label{sec:setup}
 
 \paragraph{Benchmarks.}
-A benchmark is a single stream of 200 tasks, seen one after the other: the network receives the
-batches of task 1, then, without being told, those of task 2, and so on
-(Figure~\ref{fig:benchmarks}). All the tasks reuse the same 10{,}000 images; only the task changes.
+Each stream contains 200 consecutive tasks built from the same 10{,}000 MNIST test
+images. We use these images for online learning throughout the stream. The scores
+measure how quickly a network learns each task. They do not measure generalisation to
+held-out images.
 \begin{itemize}
-  \item \emph{Permuted MNIST}: each task applies a new fixed permutation to the pixels; the ``7''
-    becomes a cloud of dots but keeps its label. It tests adaptation to new inputs while keeping
-    what can be reused.
-  \item \emph{Random-label MNIST}: each task draws new random labels; the ``7'' is labelled 3, then
-    5, then 2. Nothing can be reused: it tests plasticity alone.
+  \item On \emph{permuted MNIST}, each task permutes the pixels in the same way for
+    every image. The class labels stay fixed.
+  \item On \emph{random-label MNIST}, we draw a uniform random label for each image at
+    the start of each task. We keep the label for all 70 epochs. Each image has one
+    fixed $24\times24$ crop throughout the stream.
 \end{itemize}
 
-\begin{figure}[ht]
+\begin{figure}[htbp]
   \centering
-  \includegraphics[width=0.72\linewidth]{report/benchmark-examples.pdf}
-  \caption{One image of each benchmark in the first three tasks of its stream (seed 0). Permuted
-    MNIST changes the pixels and keeps the label; random-label MNIST keeps the image and changes the
-    label. Random-label images are cropped as in Table~\ref{tab:benchmarks}.}
+  \includegraphics[width=0.61\linewidth]{report/benchmark-examples.pdf}
+  \caption{The same digit in the first three tasks of each stream (seed 0).
+    The top row changes the input while preserving the label. The bottom row
+    preserves the cropped input and changes its label.}
   \label{fig:benchmarks}
 \end{figure}
 
-\begin{table}[ht]
+\begin{table}[htbp]
   \centering
-  \caption{Benchmarks and networks. All the benchmarks have 200 tasks on 10{,}000 images of the
-    test split$^\dagger$, and the crops are drawn once per image$^\dagger$. The networks are MLPs
-    with four hidden layers of 256 ReLU units and no normalisation (App.~D.1). The 400 epochs of
-    App.~D.1 for random-label MNIST contradict its Fig.~4, which we follow; we also ran
-    random-label MNIST with 400 epochs and the PyTorch initialisation. $^\dagger$: not stated in
-    the paper.}
+  \caption{Training protocol. We use a fully connected network with four hidden
+    layers of 256 ReLU units, no normalisation and a ten-class output.}
   \label{tab:benchmarks}
-  \begin{tabular}{lll}
+  \begin{tabular}{@{}lrr@{}}
     \toprule
                      & Permuted MNIST & Random-label MNIST \\
     \midrule
-    Input            & $28 \times 28$ & $24 \times 24$ crop \\
-    MLP              & $784 \to 4 \times 256 \to 10$ & $576 \to 4 \times 256 \to 10$ \\
-    Parameters       & 400{,}906      & 347{,}658 \\
-    \midrule
-    Batch size       & 16             & 128 \\
-    Epochs per task  & 1              & 70 \\
-    Batches per task & 625            & 5{,}530 \\
-    Initialisation   & PyTorch$^\dagger$ & LeCun$^\dagger$ \\
+    Input            & $28\times28$ & $24\times24$ crop \\
+    Parameters       & 400{,}906 & 347{,}658 \\
+    Batch size       & 16 & 128 \\
+    Epochs per task  & 1 & 70 \\
+    Batches per task & 625 & 5{,}530 \\
+    Initialisation   & PyTorch default & LeCun \\
     \bottomrule
   \end{tabular}
 \end{table}
 
+\paragraph{Reproduction choices.}
+We chose the split, crop schedule and initialisation in Table~\ref{tab:benchmarks}.
+The step count in Figure~4 of \citet{galashov2024soft} suggests 70 epochs per
+random-label MNIST task, whereas the appendix lists 400. We report both protocols
+and use 70 epochs for the retention sweeps and the one-backward comparison.
+
 \paragraph{Network and methods.}
-The networks of Table~\ref{tab:benchmarks} are trained by online SGD with $\alpha = 0.1$ for every
-method (App.~D.1). We compare Online SGD; Hard Reset, which sets
-the parameters back to $\theta_0$ at each task boundary and is the only method told the boundaries;
-L2 Init with $\lambda = 10^{-3}$ (Fig.~11 of the paper); and Soft Reset (Algorithm~\ref{alg:soft-reset})
-with one $\gamma_t$ per weight matrix and per bias vector, $K = 1$, $s = 0.6$ and a prior of standard
-deviation $\sigma_0 = 0.1 / \sqrt{256}$ (App.~D.1). For $\eta_\gamma$, we first use 0.1, the best
-value of the paper (Fig.~10), then 0.015, the best of our own sweep on the first 20 tasks, confirmed
-over the 200 tasks.
+We use SGD with base learning rate $\alpha=0.1$. Only Hard Reset receives task boundaries in the main comparison. It restores the initial parameters $\theta_0$ when each new task starts.
+On random-label MNIST we also test L2 Init, adding $10^{-3}\|\theta-\theta_0\|^2$
+to the loss. Soft Reset estimates ten retention coefficients per batch, one for each
+weight matrix and bias vector. We set $s=0.6$ and $\sigma_0=0.1/\sqrt{256}$.
+Starting from $K=1$ and $\eta_\gamma=0.1$, we vary the number and size of retention
+steps on random-label MNIST. Section~\ref{sec:innovation} gives the separate settings
+for the one-backward variant.
 
 \paragraph{Metric.}
 The network is evaluated on each batch before it learns from it. With the parameters $\theta_t$,
@@ -75,12 +75,10 @@ $N = 200$ tasks are
 \end{equation}
 $A_k$ measures how fast the network learns task $k$: in random-label MNIST, each image comes back
 70 times during a task, and $a_t$ rises as the network memorises the labels. A loss of plasticity
-shows as $A_k$ decreasing with $k$, down to the chance level of 10\%. Every value is the mean
-$\pm$ standard deviation over three seeds.
+shows as $A_k$ decreasing with $k$, down to the chance level of 10\%. We average over three seeds unless stated otherwise. Section~\ref{sec:bayes} uses shorter streams with $N$ equal to the number of tasks evaluated. The final batch of 16 images in each random-label epoch receives the same weight as a full batch.
 
 \paragraph{Hardware.}
 Random-label MNIST runs on the GPUs of the Télécom Paris cluster, where a 200-task run of Soft
 Reset takes about two hours on a P100. Permuted MNIST, much shorter, runs on the CPU of an Apple
 laptop.
 
-% TODO: Soft Reset Proximal, once the runs are done.

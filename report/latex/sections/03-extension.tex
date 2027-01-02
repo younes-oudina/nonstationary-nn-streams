@@ -1,11 +1,16 @@
 \section{Extension: a one-backward Soft Reset}
 \label{sec:extension}
 
-Soft Reset backpropagates twice per batch (Algorithm~\ref{alg:soft-reset}): once through noisy
+For $K=1$, Soft Reset backpropagates twice per batch (Algorithm~\ref{alg:soft-reset}): once through noisy
 parameters to estimate $\gamma_t$, then at $\tilde{\theta}_t$ for the SGD step. We propose a
-variant with a single backward pass, the cost of SGD. Starting from Algorithm~\ref{alg:soft-reset}
+variant with a single backward pass, as in SGD. Starting from Algorithm~\ref{alg:soft-reset}
 with $K = 1$, we remove the noise, set $s = 1$ so that $\alpha_t = \alpha$, and reuse for the SGD
 step the gradient $g_t = \nabla_\theta \hat{\mathcal{L}}_{t+1}(\theta_t)$ computed at $\theta_t$.
+
+The linearised retention rule of \citet[Eq.~13, NeurIPS version]{galashov2024soft}
+already uses the inner product between the gradient and the displacement from
+initialisation. Our contribution is to reuse the same pre-reset gradient for
+both deterministic retention and the network update.
 
 For one parameter tensor, let $d_t = \theta_t - \theta_0$. Without noise, the derivative of the
 loss of the new batch with respect to $\gamma$, at $\gamma = 1$, is $g_t^\top d_t$. One clipped
@@ -17,10 +22,11 @@ update
   \theta_{t+1} = \theta_t - \alpha\, g_t - \lambda_t\, (\theta_t - \theta_0).
   \label{eq:one-backward}
 \end{equation}
-If $g_t^\top d_t > 0$, moving the tensor back towards $\theta_0$ lowers the loss of the new batch,
-and the tensor is partially reset; otherwise, the step is plain SGD. This is L2 Init with a pull
-towards $\theta_0$ chosen by the data at every batch. Since $g_t$ serves both for $\lambda_t$ and
-for the SGD step, the only extra cost over SGD is one inner product per tensor
+If $g_t^\top d_t > 0$, moving the tensor back towards $\theta_0$ is a descent direction for the new batch,
+and the update includes a pull in that direction. Otherwise the step is plain SGD. This is adaptive L2 Init, with a per-tensor
+penalty coefficient $\lambda_t/(2\alpha)$, treating $\lambda_t$ as constant
+during the update. Since $g_t$ serves both for $\lambda_t$ and
+for the SGD step, the additional work consists of computing the displacement, an inner product and a scaled addition per tensor
 (Algorithm~\ref{alg:one-backward}).
 
 {\setlength{\intextsep}{6pt}
@@ -41,3 +47,13 @@ for the SGD step, the only extra cost over SGD is one inner product per tensor
   \end{tabbing}
   \vspace{-1.2\baselineskip}
 \end{algorithm}}
+
+\paragraph{What does gradient reuse change?}
+Even with deterministic retention and $s=1$, the two updates generally differ. Write
+$D_t$ for the concatenation of the tensor displacements $\lambda_t d_t$.
+The two-pass rule evaluates the training gradient at $\theta_t-D_t$, whereas
+Eq.~\eqref{eq:one-backward} evaluates it at $\theta_t$. If the batch gradient is
+$L$-Lipschitz along this segment, the two parameter updates for the same reset differ
+in norm by at most $\alpha L\|D_t\|$. This local bound gives no guarantee over a full
+stream. In particular, large resets can make gradient reuse less accurate. The comparison
+below measures the combined effect of gradient reuse, removing noise and fixing the step size.

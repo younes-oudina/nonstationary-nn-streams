@@ -1,3 +1,19 @@
+
 \section{Conclusion}
 \label{sec:conclusion}
 
+On permuted MNIST, the advantage of Soft Reset over SGD is visible late in the stream.
+On random-label MNIST, tuning the retention rate reverses the initial ranking against
+Hard Reset. We reproduce the ordering in Figure~2 of \citet{galashov2024soft}, although
+both methods reach higher accuracies in our runs.
+
+The Bayesian runs show a different sensitivity. Raising the retention rate at a known
+boundary maintained high accuracy through task 10. Whether an online rule can choose
+this transition without access to the boundary remains open.
+
+Reusing the gradient reduces mean elapsed time by a factor of $2.52$ while changing
+mean accuracy by $+0.36$ percentage points on three paired streams. Two questions
+remain. Would this difference persist on seeds excluded from model selection?
+How much of the benefit comes from adapting the pull towards initialisation?
+A direct test would compare our rule with L2 Init at a matched mean pull and vary
+the fraction of labels that change between tasks.

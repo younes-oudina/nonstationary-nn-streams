@@ -1,6 +1,166 @@
-\section{Experimental results}
+\section{Reproduction and evaluation of our extension}
 \label{sec:results}
+\subsection{Reproducing the MNIST experiments}
 
-% Reproduction of the experiments of the paper and comparison with its results,
-% with analysis, tables and figures.
+We test two claims from Figure~2 of \citet{galashov2024soft}. Can Soft Reset
+preserve useful information across pixel permutations? Can it learn new random
+labels faster than a network reset at every task boundary? We use our PyTorch
+implementation and compare pre-update accuracies. Published levels below are
+visual estimates from the curves.
+All methods see the same stream within each seed. On permuted MNIST, online SGD
+leads Soft Reset by 0.21 percentage points over the full stream
+(Table~\ref{tab:replication}). The ranking reverses over tasks 181--200, where
+Soft Reset averages 82.3\% and SGD 80.6\%. Hard Reset stays near 59\%
+(Figure~\ref{fig:replication}a). This gap suggests that the network can reuse
+information across permutations. The left panel of the paper places Soft Reset
+near 82\% and Hard Reset near 71\%. We recover the former level but underestimate
+the latter by about 12 percentage points.
 
+\begin{table}[htbp]
+\centering
+\caption{Online accuracy (\%) over 200 tasks, mean $\pm$ sample SD for seeds 0--2.
+The last column reports the mean over tasks 181--200. Dashes indicate untested settings.
+The random-label stream uses 70 epochs per task.}
+\label{tab:replication}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+& Permuted & \multicolumn{2}{c}{Random-label MNIST}\\
+\cmidrule(l){3-4}
+Method & MNIST & All tasks & Last 20\\
+\midrule
+Online SGD & $82.25\pm0.11$ & $11.13\pm0.03$ & 10.33\\
+Hard Reset & $59.18\pm0.51$ & $53.90\pm0.57$ & 53.93\\
+L2 Init & --- & $60.28\pm0.87$ & 56.24\\
+Soft Reset ($K=1$, $\eta_\gamma=0.1$) & $82.04\pm0.09$ & $47.53\pm3.04$ & 47.52\\
+Soft Reset ($K=5$, $\eta_\gamma=0.003$) & --- & $64.89\pm4.31$ & 69.88\\
+Soft Reset ($K=1$, $\eta_\gamma=0.015$) & --- & $\mathbf{67.82}\pm1.89$ & 70.81\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{report/mnist-results.pdf}
+\caption{Online accuracy on each task. Lines average seeds 0--2 and shading shows
+one sample standard deviation across seeds. Both panels use $K=1$. The numbers
+beside Soft Reset in panel (b) give $\eta_\gamma$.}
+\label{fig:replication}
+\end{figure}
+
+\paragraph{Initial results on random-label MNIST.}
+On random-label MNIST, SGD approaches chance and Hard Reset remains stable.
+Our initial Soft Reset setting trails Hard Reset by 6.37 points. In a separate
+400-epoch run with PyTorch initialisation, Soft Reset also trails Hard Reset
+($64.68\pm3.13$ versus $81.72\pm0.11$\%). Changing both initialisation and duration
+precludes isolating their effects. We therefore fixed the 70-epoch protocol and
+varied the retention update.
+
+\paragraph{Limitation 1. Sensitivity to the retention rate.}
+With $K=1$, we screened 12 rates from 0.010 to 0.050 over 20 tasks. At 0.010,
+accuracy fell from 62.67\% on tasks 1--10 to 38.82\% on tasks 11--20.
+At 0.015 it fell from 60.12\% to 57.62\%. The latter rate gave the highest
+20-task mean. We also screened $K=5$ and $K=10$ at rates of 0.002, 0.003,
+0.005 and 0.007. Their best 20-task means were 58.32\% and 56.88\%, respectively.
+With $K=5$, increasing the rate from 0.003 to 0.005 reduced the 200-task mean
+from 64.89\% to 53.24\%. The best long runs for $K=1$ and $K=5$ share the product
+$K\eta_\gamma=0.015$, but repeated updates recompute the gradient and apply
+clipping, so equal products need not give equal retention.
+
+\paragraph{Extent of reproduction.}
+At $K=1$ and $\eta_\gamma=0.015$, Soft Reset beats Hard Reset on 196, 182 and 188
+of 200 tasks for seeds 0, 1 and 2. Its mean advantage of 13.92 points is close to
+our visual estimate of the gap between the published curves (roughly 60\% versus 46\%). Both of our
+levels are higher, and our Soft Reset curve rises during the early tasks
+(Figure~\ref{fig:replication}). We recover the ordering and approximate gap.
+The absolute accuracies and early dynamics remain different. Since the long runs
+reuse the screening seeds, they establish persistence on those streams.
+
+\paragraph{Possible extension.}
+The Bayesian schedule below uses a known task index. An online alternative
+would raise the retention rate when the current batch loss exceeds a running
+baseline by a preset margin. We would calibrate the margin on separate streams
+and test it without boundary information. The comparison should count numerical failures
+alongside online accuracy.
+
+\input{sections/05-bayesian}
+\subsection{Our extension. One-backward Soft Reset}
+\paragraph{Limitation 2. Cost per incoming batch.}
+With $K=1$, the original method differentiates the loss twice per batch.
+For 200 random-label MNIST tasks this requires 2{,}212{,}000 backward passes.
+Our implementation of Algorithm~\ref{alg:one-backward} uses 1{,}106{,}000.
+We measure both elapsed time and online accuracy because reusing the gradient
+changes the update direction when the reset moves the weights.
+
+\paragraph{Matched evaluation on random-label MNIST.}
+\label{sec:innovation}
+We compare Eq.~\eqref{eq:one-backward} with the tuned $K=1$ method on matched
+seeds 1--3. We screened the one-backward rate on seed 0, then compared 0.012,
+0.014 and 0.020 on the first 20 tasks of seeds 1--3. We selected 0.014.
+The original method averages 66.79\% here because seed 3 replaces seed 0.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{report/oneback-results.pdf}
+\caption{Paired runs on random-label MNIST. (a) Per-task accuracy over seeds 1--3
+(mean and one sample standard deviation). (b) Elapsed time per seed on a P100,
+including checkpointing and excluding queue time. Colours are shared across panels.}
+\label{fig:speed}
+\end{figure}
+
+The one-backward method achieved $67.15\pm0.77$\% versus $66.79\pm0.16$\% for
+the original. Paired differences were $+0.19$, $-0.23$ and $+1.12$ points.
+On tasks 21--200, excluding the selection window, the means were 68.21\% and
+67.64\%. The advantage reversed over the final 50 tasks (67.81\% versus 68.33\%).
+Three seeds provide little evidence for either superiority or equivalence.
+
+The clearest benefit was computational (Figure~\ref{fig:speed}b). Mean elapsed time on P100 GPUs fell from
+127.21 to 50.44 minutes per stream, a $2.52\times$ speedup. This comparison
+includes checkpointing and implementation overhead. The ratio measures the two
+training pipelines and cannot be attributed entirely to removing one backward pass.
+
+\paragraph{How often does the network reset?}
+Averaging equally over the ten tensors, the one-backward rule gives
+$\lambda_t>0$ on 28.3\% of tensor updates. Its mean strength, including zeros,
+is $1.51\times10^{-4}$. A single batch can reset some tensors and leave others
+unchanged. This frequency therefore measures tensor updates, not task changes.
+
+\subsection{Transfer to random-label CIFAR-10}
+\label{sec:cifar-transfer}
+We tested the right panel of Figure~2 using the same four-layer MLP architecture
+with 2{,}352 inputs. We fixed one $28\times28$ RGB crop per test image and
+reassigned uniform random labels to all 10{,}000 images at each task. We kept
+LeCun initialisation, batch size 128, SGD rate 0.1 and the MNIST retention
+rates (0.015 for Soft Reset, 0.014 for our variant). All comparisons pair seeds 0--2.
+
+\begin{table}[htbp]
+\centering
+\caption{CIFAR-10 mean online accuracy (\%). Speedup is the ratio of mean
+P100 job times for original and one-backward Soft Reset, excluding queue time.
+Each row averages three seeds. Failed Hard Reset streams are excluded.}
+\small
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Tasks & Epochs/task & Hard Reset & Soft Reset & One-backward & Speedup\\
+\midrule
+200 & 70 & 18.82 & 18.13 & 18.12 & $3.02\times$\\
+5 & 400 & --- & 49.99 & 47.65 & $2.79\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Where reproduction fails.}
+The published curves place Soft Reset near 88\% and Hard Reset near 78\%.
+At 70 epochs, our results reverse that ordering. The appendix suggests 70
+epochs, but the update count in Figure~4 suggests 400. On the first task of
+seed 0, Hard Reset averaged 19.13\% through epoch 70 and 71.61\% through
+epoch 400. All three Hard Reset runs produced non-finite metrics
+before completing five tasks, so a full comparison at 400 epochs remains open.
+The two rows also cover different task counts and cannot isolate the effect of
+training duration.
+
+\paragraph{What transfers?}
+The reduction in runtime persisted under both protocols. The accuracy difference
+was small at 70 epochs, but our variant trailed by 2.34 percentage points in the
+five-task diagnostic. The evidence supports a computational saving while leaving
+the accuracy trade-off dependent on the training protocol.
